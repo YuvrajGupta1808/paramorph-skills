@@ -158,20 +158,25 @@ test_submodule() {
 test_broken_check() {
     local repository
     repository="$(new_branch)"
-    echo "not-a-command" > "${repository}/${INSTALLED_SKILL}/check-dev-bible.sh"
     commit_unchecked "${repository}" a.ts
+    prepare_session
+    mv "${SESSION_HOOKS_COPY}/check-dev-bible.sh" "${WORK_DIRECTORY}/whole"
+    echo "not-a-command" > "${SESSION_HOOKS_COPY}/check-dev-bible.sh"
 
     assert_equals "a push goes through when the check breaks" "passes" "$(push_outcome "${repository}" feature/x)"
+    mv "${WORK_DIRECTORY}/whole" "${SESSION_HOOKS_COPY}/check-dev-bible.sh"
     assert_equals "a push warns when the check breaks" "1" "$(grep -c '^WARNING: the Dev Bible check broke (exit 127)' "${WORK_DIRECTORY}/output")"
 }
 
 test_missing_shared_file() {
     local repository
     repository="$(new_branch)"
-    rm "${repository:?}/${INSTALLED_SKILL:?}/run-hook.sh"
     commit_unchecked "${repository}" a.ts
+    prepare_session
+    mv "${SESSION_HOOKS_COPY}/run-hook.sh" "${WORK_DIRECTORY}/missing"
 
     assert_equals "a push goes through when the hooks' shared file is missing" "passes" "$(push_outcome "${repository}" feature/x)"
+    mv "${WORK_DIRECTORY}/missing" "${SESSION_HOOKS_COPY}/run-hook.sh"
     assert_equals "a push warns when the hooks' shared file is missing" "1" "$(grep -c '^WARNING: ' "${WORK_DIRECTORY}/output")"
 }
 

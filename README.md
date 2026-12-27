@@ -16,8 +16,14 @@ Claude Code skills for every Paramorph repo. How they reach the other repos is i
 | `hooks/pre-commit` | Git hook: refuses a commit with such a finding. It leaves out a merge, a cherry-pick and a revert |
 | `hooks/pre-push` | Git hook: refuses a branch with a commit that no remote has and no mark covers. A merge commit needs no mark of its own |
 | `run-hook.sh` | What the two hooks share |
+| `settings.json` | What `.claude/settings.json` of each repo holds, so that a session runs `switch-on.sh` when it starts |
+| `switch-on.sh` | Copies the hooks from `origin/develop` and switches them on for the session |
 
-- Git runs the hooks when `core.hooksPath` is `.claude/skills/pre-commit/hooks`. Each one ends by running the hook of the same name in the repo's own `.git/hooks`. Git runs no other hook from there while that setting is on.
+- Git runs a copy of the hooks, never the files of the branch that is checked out. Otherwise a branch from a fork could bring hooks of its own. The copy lies in `dev-bible-hooks` in the git directory that all worktrees share. It comes from `refs/remotes/origin/develop`, so it is as new as the last fetch before the session started.
+- `switch-on.sh` sets `core.hooksPath` for the shells of the session only. It runs at each start, also after a resume and a compaction.
+- When `origin/develop` has no such skill or the copy fails, the session starts with one line `WARNING` and without the hooks. A resumed session keeps the copy that it had.
+- The setting counts in every repo that the session touches. The hooks check only one whose own `origin/develop` has `.claude/skills/pre-commit`, so not the temporary repo of a test. Each hook ends by running the hook of the same name in the repo's own `.git/hooks`. Git runs no other hook from there while the setting is on.
+- What stays open: Claude Code reads `.claude/settings.json` from the branch that is checked out, also in a session that already runs. A foreign branch can run code through its own settings there, and this skill cannot prevent that.
 - A mark is the content of a commit, as the ID of its tree. It covers that commit and all below it. It stands in `dev-bible-checked` in the git directory, one file for each worktree and submodule, so it is never committed.
 - When the check itself breaks, the hook prints `WARNING` and lets git go on.
 

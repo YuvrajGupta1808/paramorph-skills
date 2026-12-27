@@ -1,10 +1,16 @@
 # Shared by the test files, which source it: assertions, temporary repos and the summary.
 
+readonly HOOKS_COPY_NAME="dev-bible-hooks"
 readonly INSTALLED_SKILL=".claude/skills/pre-commit"
 REPOSITORY_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPOSITORY_DIRECTORY
 WORK_DIRECTORY="$(mktemp -d)"
 readonly WORK_DIRECTORY
+# The repo in which the session of git_with_hooks starts, and the file that Claude Code would give it.
+readonly SESSION_REPOSITORY="${WORK_DIRECTORY}/session"
+readonly SESSION_ENVIRONMENT="${WORK_DIRECTORY}/session.environment"
+# shellcheck disable=SC2034
+readonly SESSION_HOOKS_COPY="${SESSION_REPOSITORY}/.git/${HOOKS_COPY_NAME}"
 trap 'rm -rf "${WORK_DIRECTORY}"' EXIT
 
 # The tests see no git settings of the person who runs them, and leave none behind.
@@ -77,9 +83,31 @@ add_own_hook() {
     chmod +x "${repository}/.git/hooks/${name}"
 }
 
-# Runs git with the hooks switched on the way .claude/settings.json does it, for this process only.
+# Starts a session in a repo: runs the command of settings.json the way Claude Code does.
+start_session() {
+    local repository="$1"
+    local environment_file="$2"
+    local command
+    command="$(node -p 'require(process.argv[1]).hooks.SessionStart[0].hooks[0].command' "${REPOSITORY_DIRECTORY}/skills/pre-commit/settings.json")"
+    CLAUDE_ENV_FILE="${environment_file}" CLAUDE_PROJECT_DIR="${repository}" bash -c "${command}"
+}
+
+# Starts the session of git_with_hooks once, in a repo of its own.
+prepare_session() {
+    if [ ! -e "${SESSION_ENVIRONMENT}" ]; then
+        mv "$(new_branch)" "${SESSION_REPOSITORY}"
+        start_session "${SESSION_REPOSITORY}" "${SESSION_ENVIRONMENT}"
+    fi
+}
+
+# Runs git with the hooks on, in a session that started in another repo.
 git_with_hooks() {
-    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0="${INSTALLED_SKILL}/hooks" git "$@"
+    prepare_session
+    (
+        # shellcheck source=/dev/null
+        source "${SESSION_ENVIRONMENT}"
+        git "$@"
+    )
 }
 
 # Runs a command and prints "passes", or "refused" with its exit code.

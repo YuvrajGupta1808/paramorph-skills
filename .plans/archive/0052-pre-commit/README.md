@@ -8,13 +8,14 @@ This is pull request 3 of the plan `paramorph-studio/.plans/0052-claude-skills/`
 
 ## Out of scope
 
-- The sync into the other repos and the setting that switches the hooks on. That is pull request 4, in paramorph-studio.
+- The sync into the other repos, with the settings that switch the hooks on. That is pull request 4, in paramorph-studio.
 - The skills `review-plan` and `write-plan`.
 
 ## Steps
 
 - [x] The script, with a test for each rule, each edge and each way out
 - [x] The two hooks, tested with real git in temporary repos
+- [x] The script that switches the hooks on, tried in real sessions of Claude Code 2.1.358
 - [x] `SKILL.md`
 - [x] The trial of `SKILL.md`: a branch with one planted mistake for each of its nine points, read by an agent that has only the skill. It found all nine
 - [x] The skill run on this branch, and what it found fixed
@@ -37,3 +38,8 @@ This is pull request 3 of the plan `paramorph-studio/.plans/0052-claude-skills/`
 - `pre-push` looks only at commits that no remote has yet. Otherwise a new branch without own commits would be refused for the newest commit of `develop`.
 - `pre-push` looks at both sides of a merge. At first it followed only the branch itself, so a merge of a local branch, such as one that another agent wrote in a worktree, brought in commits that nobody had checked.
 - `pre-push` lets tags through. Only a branch gets a pull request, and release tags belong to the owner.
+- Git runs a copy of the hooks from `origin/develop`. The first design set `core.hooksPath` to the folder in the work tree. There a branch from a fork could bring its own `post-checkout`, and git ran it as soon as the branch was checked out.
+- The copy lies in the repo's git directory and not under `~/.claude`, so each repo has the version of its own `develop`, and a clone that is deleted leaves nothing behind.
+- The script itself is read from `origin/develop` too, with `git show` in the command of `settings.json`. It uses the full name `refs/remotes/origin/develop`, because a pull request from a fork can create a local branch called `origin/develop`, and git prefers that one.
+- The hooks check only a repo with the skill on its own `develop`. The path is absolute, so git also runs them in the temporary repos of tests.
+- Tried with `claude -p` in throwaway repos: our hooks ran for a commit through the Bash tool, from a subagent, in a worktree, in a submodule, after a resume and after a compaction. Hooks that a checked-out branch brought did not run. Its `.claude/settings.json` did take effect in the running session, which is a limit of Claude Code.
