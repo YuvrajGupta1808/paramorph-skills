@@ -32,4 +32,5 @@ This is pull request 3 of the plan `paramorph-studio/.plans/0052-claude-skills/`
 - A `catch` block with a comment in it is no finding of the script. Whether the reason is good is for the skill's point 8.
 - The mark file keeps older marks, so that a change between two branches needs no second check.
 - `pre-push` looks only at commits that no remote has yet. Otherwise a new branch without own commits would be refused for the newest commit of `develop`.
+- `pre-push` looks at both sides of a merge. At first it followed only the branch itself, so a merge of a local branch, such as one that another agent wrote in a worktree, brought in commits that nobody had checked.
 - `pre-push` lets tags through. Only a branch gets a pull request, and release tags belong to the owner.

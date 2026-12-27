@@ -87,42 +87,51 @@ check_branch() {
     check_diff diff-tree -r "${merge_base}" HEAD
 }
 
-# Prints the newest commit of the branch itself. A merge brings in only what was checked elsewhere.
-print_newest_own_commit() {
-    git rev-list --first-parent --no-merges --max-count=1 "$@"
-}
-
 mark_checked() {
-    local own_commit
-    local tree
+    local commit tree
     # A submodule that is checked out elsewhere is no change of this repo.
     if [ -n "$(git status --porcelain --untracked-files=no --ignore-submodules=all)" ]; then
         echo "Not marked: commit your changes first, because the mark is for the content of the newest commit." >&2
         return "${EXIT_REFUSED}"
     fi
-    own_commit="$(print_newest_own_commit HEAD)"
-    tree="$(git rev-parse "${own_commit}^{tree}")"
+    commit="$(git rev-parse HEAD)"
+    tree="$(git rev-parse "${commit}^{tree}")"
     # The file keeps older marks, so that a second branch needs no new check.
     echo "${tree}" >> "$(print_mark_path)"
-    echo "Marked ${own_commit} as checked."
+    echo "Marked ${commit} as checked."
 }
 
-# Refuses a pushed branch whose newest own commit is not marked. What a remote already has is not
-# pushed again, so a branch that adds nothing of its own passes.
+# Prints the marked commits among those that this commit brings to a remote for the first time.
+list_marked_commits() {
+    local commits
+    local mark_path
+    commits="$(git rev-list --format='%T %H' "$1" --not --remotes)" || return
+    mark_path="$(print_mark_path)" || return
+    if [ -f "${mark_path}" ]; then
+        # rev-list also prints lines "commit <id>", which hold no tree and so match no mark.
+        awk 'is_mark { marked_trees[$1] = 1; next } $1 in marked_trees { print $2 }' \
+            is_mark=1 "${mark_path}" is_mark=0 - <<< "${commits}"
+    fi
+}
+
+# Refuses a pushed branch with a commit that no mark covers. A mark covers its commit and all below it.
+# What a remote already has was checked before its own push. A merge commit itself needs no mark.
 check_pushed_branch() {
     local commit="$1"
     local branch="$2"
-    local own_commit tree
+    local marked_commit marked_commits unchecked_commit
+    # Everything after --not is left out, also the marked commits that are added below.
+    local revisions=("${commit}" --not --remotes)
     # The caller handles the exit code, which turns off "set -e" in here.
-    own_commit="$(print_newest_own_commit "${commit}" --not --remotes)" || return
-    if [ -z "${own_commit}" ]; then
+    marked_commits="$(list_marked_commits "${commit}")" || return
+    for marked_commit in ${marked_commits}; do
+        revisions+=("${marked_commit}")
+    done
+    unchecked_commit="$(git rev-list --no-merges --max-count=1 "${revisions[@]}")" || return
+    if [ -z "${unchecked_commit}" ]; then
         return
     fi
-    tree="$(git rev-parse "${own_commit}^{tree}")" || return
-    if grep -qxF -- "${tree}" "$(print_mark_path)" 2> /dev/null; then
-        return
-    fi
-    echo "Not pushed: commit ${own_commit} on ${branch} is not checked. Run the skill pre-commit on this branch, then push again."
+    echo "Not pushed: commit ${unchecked_commit} on ${branch} is not checked. Run the skill pre-commit on this branch, then push again."
     return "${EXIT_REFUSED}"
 }
 

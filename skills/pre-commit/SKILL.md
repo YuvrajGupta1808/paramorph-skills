@@ -74,7 +74,7 @@ bash .claude/skills/pre-commit/check-dev-bible.sh --branch origin/develop
 bash .claude/skills/pre-commit/check-dev-bible.sh --mark-checked
 ```
 
-- The mark is for the content of the newest commit, so commit first. A later commit needs a new check, and a merge of `develop` does not.
+- The mark is for the content of the newest commit and covers all commits below it, so commit first. A later commit needs a new check. So does a merge of a branch that was never pushed, but not a merge of `origin/develop`.
 - After a small later commit, read that commit in full, and go through points 1, 2 and 7 for the whole branch again.
 - Mark only what you have read. Never use `--no-verify`, and never write the mark by hand.
 - When the script is wrong, put a comment on the line or alone on the line above it: `check-ignore(<rule>): <reason>`. The reviewer reads the reason. Keys and `.env` files have no such way out.

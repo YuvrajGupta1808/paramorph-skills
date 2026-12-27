@@ -14,11 +14,11 @@ Claude Code skills for every Paramorph repo. How they reach the other repos is i
 | `check-added-lines.awk` | Finds what a script can judge in the lines that a change adds |
 | `check-dev-bible.sh` | Runs that on a commit or a branch, finds `.env` files, and keeps the marks |
 | `hooks/pre-commit` | Git hook: refuses a commit with such a finding. It leaves out a merge, a cherry-pick and a revert |
-| `hooks/pre-push` | Git hook: refuses a branch whose newest own commit has no mark. A merge needs none |
+| `hooks/pre-push` | Git hook: refuses a branch with a commit that no remote has and no mark covers. A merge commit needs no mark of its own |
 | `run-hook.sh` | What the two hooks share |
 
 - Git runs the hooks when `core.hooksPath` is `.claude/skills/pre-commit/hooks`. Each one ends by running the hook of the same name in the repo's own `.git/hooks`. Git runs no other hook from there while that setting is on.
-- A mark is the content of a commit, as the ID of its tree. It stands in `dev-bible-checked` in the git directory, one file for each worktree and submodule, so it is never committed.
+- A mark is the content of a commit, as the ID of its tree. It covers that commit and all below it. It stands in `dev-bible-checked` in the git directory, one file for each worktree and submodule, so it is never committed.
 - When the check itself breaks, the hook prints `WARNING` and lets git go on.
 
 ## Working on a skill
