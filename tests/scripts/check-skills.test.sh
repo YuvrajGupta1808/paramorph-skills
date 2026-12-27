@@ -46,4 +46,19 @@ test_check_skills() {
     assert_equals "a folder without skills is refused" "refused 1" "$(check_outcome "${directory}/empty")"
 }
 
+# Prints the outcome for a skill whose SKILL.md ends with this text and that has the file template.md.
+outcome_with_text() {
+    local directory
+    directory="$(new_skills_directory)"
+    echo "$1" >> "${directory}/sample/SKILL.md"
+    touch "${directory}/sample/template.md"
+    check_outcome "${directory}"
+}
+
+test_links_of_a_skill() {
+    assert_equals "a link to a file of the skill passes" "passes" "$(outcome_with_text 'Copy [the template](template.md) and [its end](template.md#end).')"
+    assert_equals "a link to a missing file is refused" "refused 1" "$(outcome_with_text 'Copy [one](template.md) and [another](other.md).')"
+    assert_equals "a link to a website or to a heading passes" "passes" "$(outcome_with_text 'See [this](https://example.invalid/a.md) and [that](#sample).')"
+}
+
 run_tests

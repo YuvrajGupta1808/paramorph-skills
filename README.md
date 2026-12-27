@@ -5,6 +5,7 @@ Claude Code skills for every Paramorph repo. How they reach the other repos is i
 | Skill | What it does |
 | --- | --- |
 | [`pre-commit`](skills/pre-commit/SKILL.md) | Checks a branch against the Dev Bible before it is pushed, and marks it as checked |
+| [`write-plan`](skills/write-plan/SKILL.md) | Writes the plan for a change as a folder in `.plans/`, with one file for each area that changes |
 
 ## The parts of `pre-commit`
 
@@ -28,5 +29,5 @@ Each skill is a folder `skills/<name>/` with a `SKILL.md` and the files it needs
 ```bash
 npm run lint    # ShellCheck, or only bash's syntax check where ShellCheck is not installed
 npm test        # every test, with real git in temporary repos
-npm run build   # checks that each skill can be copied and loaded
+npm run build   # checks that each skill can be copied and loaded, with every file it links to
 ```

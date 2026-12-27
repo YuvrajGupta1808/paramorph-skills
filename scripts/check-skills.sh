@@ -27,12 +27,18 @@ print_field() {
     ' "${skill_file}"
 }
 
+# Prints each file of the skill that its SKILL.md links to. A link to a website is none.
+list_linked_files() {
+    grep -oE '\]\([^)]+\)' "$1" | sed -e 's/^](//' -e 's/)$//' -e 's/#.*//' | grep -vE '^([a-z]+:|$)' || true
+}
+
 check_skill() {
     local directory="$1"
     local name="${directory##*/}"
     local skill_file="${directory}/SKILL.md"
     local description
     local hook
+    local linked_file
     if [ ! -f "${skill_file}" ]; then
         report "${name}" "SKILL.md is missing"
         return
@@ -47,6 +53,11 @@ check_skill() {
     if [ -n "$(print_field "${skill_file}" allowed-tools)" ]; then
         report "${name}" "a skill in a public repo grants itself no tools"
     fi
+    while IFS= read -r linked_file; do
+        if [ ! -e "${directory}/${linked_file}" ]; then
+            report "${name}" "SKILL.md links to ${linked_file}, which is missing"
+        fi
+    done < <(list_linked_files "${skill_file}")
     for hook in "${directory}"/hooks/*; do
         if [ -f "${hook}" ] && [ ! -x "${hook}" ]; then
             report "${name}" "git cannot run hooks/${hook##*/}: it is not executable"
