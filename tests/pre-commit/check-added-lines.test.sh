@@ -15,8 +15,8 @@ START_COMMIT="$(git -C "${REPOSITORY}" rev-parse HEAD)"
 readonly START_COMMIT
 
 # Put together here, so that no file of this repo holds a text in the form of a key.
-readonly FAKE_LETTERS="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 readonly FAKE_CAPITALS="AAAAAAAAAAAAAAAA"
+readonly FAKE_LETTERS="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 # Runs the script on every open change, and puts the repo back as it was at the start.
 print_findings() {
@@ -32,6 +32,34 @@ print_rules() {
     mkdir -p "$(dirname "${REPOSITORY}/${path}")"
     printf '%b' "${content}" > "${REPOSITORY}/${path}"
     print_findings | sed -E 's/^.*:([0-9]+): ([a-z-]+): .*/\1 \2/' | paste -s -d , -
+}
+
+# Prints the rule and how many of these lines break it, each in the same new file.
+count_findings() {
+    local path="$1"
+    shift
+    mkdir -p "$(dirname "${REPOSITORY}/${path}")"
+    printf '%s\n' "$@" > "${REPOSITORY}/${path}"
+    print_findings | sed -E 's/^.*:[0-9]+: ([a-z-]+): .*/\1/' | sort | uniq -c | awk '{ print $1, $2 }' | paste -s -d , -
+}
+
+# Prints the file endings, of those given, at which this line is a finding.
+print_endings_with_finding() {
+    local line="$1"
+    local ending
+    shift
+    for ending in "$@"; do
+        echo "${line}" > "${REPOSITORY}/a.${ending}"
+    done
+    print_findings | sed -E 's/^a\.([a-z]+):.*/\1/' | paste -s -d ' ' -
+}
+
+test_file_endings() {
+    local code_endings=(cjs cs cts js jsx mjs mts razor ts tsx)
+    local script_endings=(awk bash py sh tf toml yaml yml)
+    assert_equals "every kind of code is read" "${code_endings[*]}" "$(print_endings_with_finding '{ debugger; }' "${code_endings[@]}" md)"
+    assert_equals "every kind of script is read" "${script_endings[*]}" "$(print_endings_with_finding '# TODO later' "${script_endings[@]}" md)"
+    assert_equals "every kind of style is read" "css scss" "$(print_endings_with_finding '/* TODO later */' css md scss)"
 }
 
 test_debug_code() {
@@ -114,6 +142,12 @@ test_type_name() {
     assert_equals "a banned type name is found" "1 banned-name" "$(print_rules src/a.ts 'type Data = string;\n')"
     assert_equals "a banned C# record name is found" "1 banned-name" "$(print_rules src/A.cs 'public sealed record struct Item(int Id);\n')"
     assert_equals "a banned C# class name after an attribute is found" "1 banned-name" "$(print_rules src/A.cs '[Serializable] public class Data\n')"
+    assert_equals "every banned name is found" "13 banned-name" \
+        "$(count_findings src/a.ts "class "{Common,Data,Handler,Helper,Info,Item,Manager,Misc,Object,Processor,Shared,Temp,Util})"
+    assert_equals "every kind of type is found" "8 banned-name" \
+        "$(count_findings src/A.cs {class,enum,interface,record,"record class","record struct",struct,type}" Data")"
+    assert_equals "a type is found after every modifier" "16 banned-name" \
+        "$(count_findings src/A.cs {abstract,const,declare,default,export,file,internal,partial,private,protected,public,readonly,ref,sealed,static,unsafe}" class Data")"
     assert_equals "a banned interface name is found in a test" "1 banned-name" "$(print_rules tests/a.test.ts 'interface Info {\n')"
     assert_equals "a name that only ends in a banned word is fine" "" "$(print_rules src/a.ts 'class ViewManager {}\ninterface ItemList {}\n')"
     assert_equals "a sentence about a type is fine" "" "$(print_rules src/a.ts '// The type Data is gone.\nconst hint = "class Data";\n')"
@@ -129,6 +163,14 @@ test_skipped_test() {
     assert_equals "a skipped xUnit test whose name holds a bracket is found" "1 skipped-test" "$(print_rules Core.Tests/A.cs '[Fact(DisplayName = "adds (slow)", Skip = "slow")]\n')"
     assert_equals "an ignored test in a list of attributes is found" "1 skipped-test" "$(print_rules tests/ATests.cs '[Test, Ignore("slow")]\n')"
     assert_equals "an ignored test is found" "1 skipped-test" "$(print_rules tests/ATests.cs '[Ignore("slow")]\n')"
+    assert_equals "every way to focus or skip a call is found" "16 skipped-test" \
+        "$(count_findings tests/a.test.ts {describe,it,suite,test}.{only,skip,skipIf,todo}'("adds")')"
+    assert_equals "every short name for a focused or skipped test is found" "5 skipped-test" \
+        "$(count_findings tests/a.test.ts {fdescribe,fit,xdescribe,xit,xtest}'("adds")')"
+    assert_equals "every option that focuses or skips is found" "3 skipped-test" \
+        "$(count_findings tests/a.test.ts 'test("adds", { '{only,skip,todo}': true });')"
+    assert_equals "every other way to skip is found" "4 skipped-test" \
+        "$(count_findings tests/a.test.ts 't.todo("slow");' '[Theory(Skip = "slow")]' '[Explicit]' '[Ignore]')"
     assert_equals "code outside tests may skip" "" "$(print_rules src/a.ts 'it.skip("adds");\n')"
     assert_equals "a function named fit is fine" "" "$(print_rules tests/a.test.ts 'const curve = fit(points);\n')"
 }
@@ -136,9 +178,12 @@ test_skipped_test() {
 test_secrets() {
     assert_equals "a private key is found in any file" "1 secret" "$(print_rules notes.txt "-----BEGIN RSA PRIV""ATE KEY-----\n")"
     assert_equals "a GitHub token is found" "1 secret" "$(print_rules docs/a.md "gh""p_${FAKE_LETTERS}\n")"
+    assert_equals "every kind of GitHub token is found" "5 secret" "$(count_findings a.txt gh{o,p,r,s,u}"_${FAKE_LETTERS}")"
     assert_equals "a fine-grained GitHub token is found" "1 secret" "$(print_rules a.json "github_""pat_${FAKE_LETTERS}\n")"
     assert_equals "a Google key is found in a fixture" "1 secret" "$(print_rules tests/fixtures/a.json "AI""za${FAKE_LETTERS}\n")"
     assert_equals "an AWS key is found" "1 secret" "$(print_rules a.yml "key: AK""IA${FAKE_CAPITALS}\n")"
+    assert_equals "a temporary AWS key is found" "1 secret" "$(print_rules a.yml "key: AS""IA${FAKE_CAPITALS}\n")"
+    assert_equals "a GitHub token that is one letter short is fine" "" "$(print_rules a.yml "gh""p_${FAKE_LETTERS%a}\n")"
     assert_equals "a short text with the same start is fine" "" "$(print_rules a.yml "gh""p_short AK""IA1\n")"
 }
 
