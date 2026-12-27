@@ -62,6 +62,16 @@ add_to_session() {
     fi
 }
 
+# Tells the session when its setting takes the place of one that the repo or a person has made.
+report_hidden_hooks() {
+    local hooks_path="$1"
+    local hidden_path
+    hidden_path="$(git config core.hooksPath)" || return 0
+    if [ "${hidden_path}" != "${hooks_path}" ]; then
+        echo "WARNING: the git hooks in ${hidden_path}, set with core.hooksPath, do not run in this session. The Dev Bible hooks take their place."
+    fi
+}
+
 main() {
     local copy git_directory source_commit
     source_commit="$(git rev-parse --verify --quiet "${SOURCE_REVISION}")"
@@ -71,6 +81,7 @@ main() {
     copy_files "${source_commit}" "${new_copy}"
     replace_copy "${copy}"
     add_to_session "$(print_environment "${copy}/hooks")"
+    report_hidden_hooks "${copy}/hooks"
 }
 
 main

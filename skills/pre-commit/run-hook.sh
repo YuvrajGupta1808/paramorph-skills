@@ -1,5 +1,6 @@
 # Shared by the two git hooks in hooks/, which source it. The hooks refuse with 1, as git expects.
 
+# First, because CHECK_SCRIPT needs it.
 HOOKS_DIRECTORY="$(cd "$(dirname "$0")" && pwd)"
 readonly HOOKS_DIRECTORY
 # Repeats EXIT_REFUSED of the check script.

@@ -11,10 +11,10 @@ Claude Code skills for every Paramorph repo. How they reach the other repos is i
 | File in `skills/pre-commit/` | Job |
 | --- | --- |
 | `SKILL.md` | The points that Claude reads the change for |
-| `check-added-lines.awk` | Finds what a script can judge in the lines that a change adds |
-| `check-dev-bible.sh` | Runs that on a commit or a branch, finds `.env` files, and keeps the marks |
+| `check-added-lines.awk` | Finds what a script can judge in the lines that a change adds, and keys in the message of a commit |
+| `check-dev-bible.sh` | Runs that on a commit or a branch, looks for keys and `.env` files in every single commit, and keeps the marks |
 | `hooks/pre-commit` | Git hook: refuses a commit with such a finding. It leaves out a merge, a cherry-pick and a revert |
-| `hooks/pre-push` | Git hook: refuses a branch with a commit that no remote has and no mark covers. A merge needs one of its own only when git did not make it by itself, as after a conflict |
+| `hooks/pre-push` | Git hook: refuses a push of any branch or tag that makes a key or an `.env` file public, or a commit that no mark covers. A merge needs a mark of its own only when git did not make it by itself, as after a conflict |
 | `run-hook.sh` | What the two hooks share |
 | `settings.json` | What `.claude/settings.json` of each repo holds, so that a session runs `switch-on.sh` when it starts |
 | `switch-on.sh` | Copies the hooks from `origin/develop` and switches them on for the session |
@@ -23,10 +23,12 @@ Claude Code skills for every Paramorph repo. How they reach the other repos is i
 - `switch-on.sh` sets `core.hooksPath` for the shells of the session only. It runs at each start, also after a resume and a compaction.
 - When `origin/develop` has no such skill or the copy fails, the session starts with one line `WARNING` and without the hooks. A resumed session keeps the copy that it had.
 - The setting counts in every repo that the session touches. The hooks check only one whose own `origin/develop` has `.claude/skills/pre-commit`, so not the temporary repo of a test. Each hook ends by running the hook of the same name in the repo's own `.git/hooks`. Git runs no other hook from there while the setting is on.
+- A repo that sets `core.hooksPath` itself, as husky does, loses those hooks in the session. `switch-on.sh` prints one line `WARNING` that names their folder.
 - What stays open: Claude Code reads `.claude/settings.json` from the branch that is checked out, also in a session that already runs. A foreign branch can run code through its own settings there, and this skill cannot prevent that.
-- A mark is the content of a commit, as the ID of its tree. It covers that commit and all below it. It stands in `dev-bible-checked` in the git directory, one file for each worktree and submodule, so it is never committed.
+- A mark is the ID of a commit. It covers that commit and all below it, so an amend or a rebase needs a new check. Commits that `origin` has are public already and need none. A commit that only another remote has does. The marks stand in `dev-bible-checked` in the git directory, one file for each worktree and submodule, so they are never committed.
 - When the check itself breaks, a commit goes on with one line `WARNING`, because it stays on the computer. A push is refused, because a key that is pushed to a public repo has leaked. The owner can push from a terminal of their own, where the hooks are off.
-- To find what somebody changed in a merge, `pre-push` repeats it with `git show --remerge-diff`. That needs git 2.35 or newer. An older git refuses the push of an unmarked merge as a broken check.
+- To find what somebody changed in a merge, the script repeats it with `git merge-tree --write-tree`. That needs git 2.38 or newer. With an older git, a branch with a merge gets no mark and its push is refused as a broken check.
+- What the script cannot see: a key in a form that it does not know, one that is split or encoded, and one in the message of a tag. `SKILL.md` tells Claude to look for the first kind.
 
 ## Working on a skill
 

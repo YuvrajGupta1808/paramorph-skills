@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Refuses a push of commits that the skill pre-commit has not checked, then runs the repo's own
-# pre-push hook. Git gives one line for each pushed ref on standard input.
+# Refuses a push that would make a key public or a commit that the skill pre-commit has not checked,
+# then runs the repo's own pre-push hook. Git gives one line for each pushed ref on standard input.
 
 # Refuses when the check could not run. A key that is pushed to a public repo has leaked before CI or
 # the reviewer looks at it.

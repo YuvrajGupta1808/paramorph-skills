@@ -1,14 +1,20 @@
 # Shared by the test files, which source it: assertions, temporary repos and the summary.
 
+# Put together here, so that no file of this repo holds a text in the form of a key.
+readonly FAKE_LETTERS="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+# shellcheck disable=SC2034
+readonly FAKE_TOKEN="gh""p_${FAKE_LETTERS}"
 readonly HOOKS_COPY_NAME="dev-bible-hooks"
 readonly INSTALLED_SKILL=".claude/skills/pre-commit"
 REPOSITORY_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPOSITORY_DIRECTORY
+# Before the three below, because they need it.
 WORK_DIRECTORY="$(mktemp -d)"
 readonly WORK_DIRECTORY
-# The repo in which the session of git_with_hooks starts, and the file that Claude Code would give it.
-readonly SESSION_REPOSITORY="${WORK_DIRECTORY}/session"
+# The file that Claude Code would give the session of run_git_with_hooks, and the repo in which that starts.
 readonly SESSION_ENVIRONMENT="${WORK_DIRECTORY}/session.environment"
+readonly SESSION_REPOSITORY="${WORK_DIRECTORY}/session"
+# Last, because it needs the line above.
 # shellcheck disable=SC2034
 readonly SESSION_HOOKS_COPY="${SESSION_REPOSITORY}/.git/${HOOKS_COPY_NAME}"
 trap 'rm -rf "${WORK_DIRECTORY}"' EXIT
@@ -34,7 +40,7 @@ assert_equals() {
 }
 
 # Prints a new repo on the branch develop, with one commit and the skill where the sync puts it.
-new_repository() {
+create_repository() {
     local directory
     directory="$(mktemp -d "${WORK_DIRECTORY}/repo.XXXXXX")"
     git -C "${directory}" init --quiet --initial-branch develop
@@ -46,9 +52,9 @@ new_repository() {
 }
 
 # Prints a new repo whose branch develop is on a remote of its own, with feature/x checked out.
-new_branch() {
+create_branch() {
     local repository
-    repository="$(new_repository)"
+    repository="$(create_repository)"
     git init --quiet --bare --initial-branch develop "${repository}.remote"
     git -C "${repository}" remote add origin "${repository}.remote"
     git -C "${repository}" push --quiet --set-upstream origin develop 2> /dev/null
@@ -64,6 +70,11 @@ commit_unchecked() {
     echo "${line}" >> "${repository}/${path}"
     git -C "${repository}" add --all
     git -C "${repository}" commit --quiet --message "change ${path}"
+}
+
+# Marks the newest commit of a repo as checked.
+mark_checked() {
+    run_check "$1" --mark-checked > /dev/null
 }
 
 # Runs the skill's script in a repo.
@@ -92,16 +103,16 @@ start_session() {
     CLAUDE_ENV_FILE="${environment_file}" CLAUDE_PROJECT_DIR="${repository}" bash -c "${command}"
 }
 
-# Starts the session of git_with_hooks once, in a repo of its own.
+# Starts the session of run_git_with_hooks once, in a repo of its own.
 prepare_session() {
     if [ ! -e "${SESSION_ENVIRONMENT}" ]; then
-        mv "$(new_branch)" "${SESSION_REPOSITORY}"
+        mv "$(create_branch)" "${SESSION_REPOSITORY}"
         start_session "${SESSION_REPOSITORY}" "${SESSION_ENVIRONMENT}"
     fi
 }
 
 # Runs git with the hooks on, in a session that started in another repo.
-git_with_hooks() {
+run_git_with_hooks() {
     prepare_session
     (
         # shellcheck source=/dev/null

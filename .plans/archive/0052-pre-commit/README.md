@@ -4,12 +4,23 @@
 - Status: Done
 - Started: 2026-12-27
 
-This is pull request 3 of the plan `paramorph-studio/.plans/0052-claude-skills/`. That plan holds the goal, the approach and the decisions: `skills.md` for the skill and its script, `infra.md` for the hooks. This file holds only what is decided while building.
+This is pull request 3 of the plan `paramorph-studio/.plans/0052-claude-skills/`, which covers all three skills.
+
+## Goal
+
+The mistakes that the reviewer finds most often are found before a pull request, by the Claude that wrote the change. No key and no commit that this skill has not read reaches GitHub from a Claude session.
 
 ## Out of scope
 
 - The sync into the other repos, with the settings that switch the hooks on. That is pull request 4, in paramorph-studio.
 - The skills `review-plan` and `write-plan`.
+
+## Approach
+
+- `SKILL.md` lets Claude read the whole branch against nine points, in the order in which they have blocked pull requests. It fixes what it finds, runs the tests and marks the newest commit as checked.
+- `check-dev-bible.sh`, with an awk program, finds what needs no judgement: debug code, `TODO` without a plan, empty `catch` blocks, banned type names, skipped tests, keys and `.env` files. It uses only bash, git and awk.
+- The hook `pre-commit` runs the script on each commit. The hook `pre-push` looks for keys in every commit that a push makes public, and refuses commits without a mark.
+- `switch-on.sh` copies the hooks from `origin/develop` into the git directory when a session starts. It reuses Claude Code's `SessionStart` hook and git's own `core.hooksPath`.
 
 ## Steps
 
@@ -34,12 +45,14 @@ This is pull request 3 of the plan `paramorph-studio/.plans/0052-claude-skills/`
 - The script reads a file also when `.gitattributes` hides its diff, because a key can stand in any file.
 - A `catch` block with a comment in it is no finding of the script. Whether the reason is good is for the skill's point 8.
 - A mark covers its commit and all commits below it, because the skill reads the whole branch.
+- A mark is the ID of a commit. At first it was the ID of its tree, so that a new message needed no new check. But then a commit and its revert after the mark had the marked tree again, and both were pushed unread.
 - The mark file keeps older marks, so that a change between two branches needs no second check.
-- `pre-push` looks only at commits that no remote has yet. Otherwise a new branch without own commits would be refused for the newest commit of `develop`.
+- `pre-push` and `--branch` look for keys and `.env` files in every single commit and its message, also under a mark. A key that a later commit takes out is still public after a push. The other rules read only the whole diff, because a mistake in the code is gone once it is repaired.
+- `pre-push` looks only at commits that `origin` does not have yet. Another remote can be a folder on the same computer, so what it has counts as unread. Otherwise a new branch without own commits would be refused for the newest commit of `develop`.
 - `pre-push` looks at both sides of a merge. At first it followed only the branch itself, so a merge of a local branch, such as one that another agent wrote in a worktree, brought in commits that nobody had checked.
-- `pre-push` asks for a mark on a merge that git did not make by itself. The edits that settle a conflict are lines that nobody else has checked. A merge of three or more commits counts as such a merge, because `git show --remerge-diff` does not repeat it.
+- `pre-push` asks for a mark on a merge that git did not make by itself. The edits that settle a conflict are lines that nobody else has checked. `git merge-tree` repeats the merge. Of a merge of three or more commits it repeats only the first two, so such a merge needs a mark.
 - When the check breaks, `pre-push` refuses and `pre-commit` only warns. At first both let through, but after a push it is too late to stop a key. A repo without the skill on its `develop` is refused nothing, also when a file of the hooks is missing.
-- `pre-push` lets tags through. Only a branch gets a pull request, and release tags belong to the owner.
+- `pre-push` checks a tag like a branch. It makes the same commits public. A release tag stands on a commit that `origin` has, so it needs no mark.
 - Git runs a copy of the hooks from `origin/develop`. The first design set `core.hooksPath` to the folder in the work tree. There a branch from a fork could bring its own `post-checkout`, and git ran it as soon as the branch was checked out.
 - The copy lies in the repo's git directory and not under `~/.claude`, so each repo has the version of its own `develop`, and a clone that is deleted leaves nothing behind.
 - The script itself is read from `origin/develop` too, with `git show` in the command of `settings.json`. It uses the full name `refs/remotes/origin/develop`, because a pull request from a fork can create a local branch called `origin/develop`, and git prefers that one.

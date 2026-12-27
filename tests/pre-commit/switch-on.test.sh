@@ -32,7 +32,7 @@ replace_with_foreign_file() {
 
 test_start() {
     local repository
-    repository="$(new_branch)"
+    repository="$(create_branch)"
 
     assert_equals "a start prints nothing when the hooks are on" "" "$(start_session "${repository}" "${repository}.environment")"
     assert_equals "git gets the path of the copy" "$(cd "${repository}" && pwd -P)/.git/${HOOKS_COPY_NAME}/hooks" \
@@ -43,7 +43,7 @@ test_start() {
 
 test_second_start() {
     local repository
-    repository="$(new_branch)"
+    repository="$(create_branch)"
     start_session "${repository}" "${repository}.environment"
     touch "${repository}/.git/${HOOKS_COPY_NAME}/hooks/post-checkout"
     echo "old" > "${repository}/.git/${HOOKS_COPY_NAME}/run-hook.sh"
@@ -58,7 +58,7 @@ test_second_start() {
 
 test_settings_that_are_there_already() {
     local repository
-    repository="$(new_branch)"
+    repository="$(create_branch)"
     start_session "${repository}" "${repository}.environment"
 
     assert_equals "a setting from before stays" "kept" \
@@ -67,10 +67,23 @@ test_settings_that_are_there_already() {
         "$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=other run_in_session "${repository}.environment" git config core.hooksPath)"
 }
 
+test_repo_with_its_own_hooks_path() {
+    local repository
+    repository="$(create_branch)"
+    git -C "${repository}" config core.hooksPath .husky
+
+    assert_equals "a start names the hooks that it hides" "1" "$(start_session "${repository}" "${repository}.environment" | grep -c '^WARNING: the git hooks in .husky, ')"
+    assert_equals "our hooks are on all the same" "$(cd "${repository}" && pwd -P)/.git/${HOOKS_COPY_NAME}/hooks" \
+        "$(run_in_session "${repository}.environment" git -C "${repository}" config core.hooksPath)"
+    git -C "${repository}" config --unset core.hooksPath
+    assert_equals "a start inside a session does not warn of our own path" "" \
+        "$(run_in_session "${repository}.environment" start_session "${repository}" "${repository}.environment")"
+}
+
 test_path_with_special_characters() {
     local repository
     repository="${WORK_DIRECTORY}/it's a \$repo"
-    mv "$(new_branch)" "${repository}"
+    mv "$(create_branch)" "${repository}"
     start_session "${repository}" "${repository}.environment"
 
     assert_equals "a folder with a space, a quote and a dollar sign works" "yes" \
@@ -79,7 +92,7 @@ test_path_with_special_characters() {
 
 test_worktree() {
     local repository
-    repository="$(new_branch)"
+    repository="$(create_branch)"
     git -C "${repository}" worktree add --quiet -b feature/y "${repository}.worktree"
     start_session "${repository}.worktree" "${repository}.environment"
 
@@ -89,7 +102,7 @@ test_worktree() {
 test_branch_with_its_own_hooks() {
     local file
     local repository
-    repository="$(new_branch)"
+    repository="$(create_branch)"
     start_session "${repository}" "${repository}.environment"
     git -C "${repository}" switch --quiet --create foreign
     for file in check-dev-bible.sh hooks/post-checkout hooks/pre-commit hooks/pre-push run-hook.sh switch-on.sh; do
@@ -112,7 +125,7 @@ test_branch_with_its_own_hooks() {
 
 test_local_branch_with_the_name_of_the_remote_one() {
     local repository
-    repository="$(new_branch)"
+    repository="$(create_branch)"
     replace_with_foreign_file "${repository}" switch-on.sh
     replace_with_foreign_file "${repository}" hooks/pre-commit
     git -C "${repository}" commit --quiet --all --message "foreign hooks"
@@ -132,9 +145,9 @@ describe_failed_start() {
 
 test_develop_without_the_skill() {
     local repository
-    assert_equals "a repo without a remote starts with one warning" "1 line, 1 warning, environment: " "$(describe_failed_start "$(new_repository)")"
+    assert_equals "a repo without a remote starts with one warning" "1 line, 1 warning, environment: " "$(describe_failed_start "$(create_repository)")"
 
-    repository="$(new_branch)"
+    repository="$(create_branch)"
     git -C "${repository}" rm -r --quiet "${INSTALLED_SKILL}/hooks/pre-push"
     git -C "${repository}" commit --quiet --message "half a skill"
     git -C "${repository}" push --quiet origin HEAD:develop 2> /dev/null

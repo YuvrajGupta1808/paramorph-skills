@@ -10,7 +10,7 @@ readonly UNKNOWN_COMMIT="1111111111111111111111111111111111111111"
 
 test_branch() {
     local repository
-    repository="$(new_repository)"
+    repository="$(create_repository)"
     commit_unchecked "${repository}" old.ts "debugger;"
     git -C "${repository}" switch --quiet --create feature/x
     commit_unchecked "${repository}" a.ts "debugger;"
@@ -23,7 +23,7 @@ test_branch() {
 
 test_branch_behind_its_base() {
     local repository
-    repository="$(new_repository)"
+    repository="$(create_repository)"
     commit_unchecked "${repository}" old.ts "debugger;"
     git -C "${repository}" switch --quiet --create feature/x
     commit_unchecked "${repository}" a.ts
@@ -37,12 +37,137 @@ test_branch_behind_its_base() {
 
 test_branch_without_base() {
     assert_equals "a base that does not exist breaks the check and does not pass" "refused 128" \
-        "$(print_outcome run_check "$(new_repository)" --branch origin/develop)"
+        "$(print_outcome run_check "$(create_repository)" --branch refs/remotes/origin/develop)"
+    assert_equals "a branch check without a base is a wrong use" "refused 2" "$(print_outcome run_check "$(create_repository)" --branch)"
+}
+
+test_line_that_a_later_commit_repairs() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.ts $'debugger;\ntry { run(); } catch {}'
+    git -C "${repository}" rm --quiet a.ts
+    commit_unchecked "${repository}" b.ts
+
+    assert_equals "a mistake in the code that a later commit takes out is fine" "" "$(run_check "${repository}" --branch develop)"
+}
+
+# Prints a repo whose feature/x adds a key in one commit and takes it out in the next one.
+create_branch_with_removed_key() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.txt "${FAKE_TOKEN}"
+    git -C "${repository}" rm --quiet a.txt
+    commit_unchecked "${repository}" b.ts
+    echo "${repository}"
+}
+
+test_key_that_a_later_commit_removes() {
+    local repository
+    repository="$(create_branch_with_removed_key)"
+
+    assert_equals "the finding names the commit that added the key" "commit $(git -C "${repository}" rev-parse HEAD~1): a.txt:1: secret" \
+        "$(run_check "${repository}" --branch develop | head -n 1 | cut -d : -f 1-4)"
+    assert_equals "a key that a later commit removes is refused" "refused ${EXIT_REFUSED}" "$(print_outcome run_check "${repository}" --branch develop)"
+    assert_equals "the finding does not print the key" "0" "$(grep -c "${FAKE_LETTERS}" "${WORK_DIRECTORY}/output")"
+    assert_equals "a branch with such a commit gets no mark" "refused ${EXIT_REFUSED}" "$(print_outcome run_check "${repository}" --mark-checked)"
+    assert_equals "the mark is not written" "no" "$([ -e "${repository}/.git/dev-bible-checked" ] && echo "yes" || echo "no")"
+}
+
+test_key_that_stays() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.txt "${FAKE_TOKEN}"
+    commit_unchecked "${repository}" b.ts
+
+    assert_equals "a key that stays is one finding" "1" "$(run_check "${repository}" --branch develop | grep -c ': secret: ')"
+}
+
+test_new_branch_without_the_key() {
+    local repository
+    repository="$(create_branch_with_removed_key)"
+
+    # The commands of SKILL.md.
+    git -C "${repository}" switch --quiet --create feature/clean
+    git -C "${repository}" reset --quiet --soft "$(git -C "${repository}" merge-base refs/remotes/origin/develop HEAD)"
+    git -C "${repository}" commit --quiet --message "all in one"
+    assert_equals "a new branch without the commit is fine" "passes" "$(print_outcome run_check "${repository}" --branch develop)"
+    assert_equals "a new branch without the commit gets a mark" "passes" "$(print_outcome run_check "${repository}" --mark-checked)"
+}
+
+test_env_file_that_a_later_commit_removes() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" .env "KEY=1"
+    git -C "${repository}" rm --quiet .env
+    commit_unchecked "${repository}" b.ts
+
+    assert_equals "an .env file that a later commit removes is refused" "commit $(git -C "${repository}" rev-parse HEAD~1): .env: env-file" \
+        "$(run_check "${repository}" --branch develop | head -n 1 | cut -d : -f 1-3)"
+}
+
+test_key_in_message() {
+    local repository
+    repository="$(create_branch)"
+    git -C "${repository}" commit --quiet --allow-empty --message "first line" --message "with ${FAKE_TOKEN}"
+
+    assert_equals "a key in the message of a commit is found" "commit $(git -C "${repository}" rev-parse HEAD): commit message:3: secret" \
+        "$(run_check "${repository}" --branch develop | head -n 1 | cut -d : -f 1-4)"
+}
+
+# Merges these branches into feature/x and adds a line to a file in the merge commit itself.
+merge_with_line() {
+    local repository="$1"
+    local path="$2"
+    local line="$3"
+    shift 3
+    git -C "${repository}" merge --quiet --no-commit --no-ff "$@" > /dev/null 2>&1
+    commit_unchecked "${repository}" "${path}" "${line}"
+}
+
+# Prints a repo whose feature/x and whose branches feature/one and feature/two each have a commit.
+create_three_branches() {
+    local name repository
+    repository="$(create_branch)"
+    for name in one two; do
+        git -C "${repository}" switch --quiet --create "feature/${name}" develop
+        commit_unchecked "${repository}" "${name}.ts"
+    done
+    git -C "${repository}" switch --quiet feature/x
+    commit_unchecked "${repository}" a.ts
+    echo "${repository}"
+}
+
+test_key_in_merge() {
+    local repository
+    repository="$(create_three_branches)"
+    # The attribute hides the diff of the file, as git also does for a file that is no text.
+    merge_with_line "${repository}" .gitattributes "*.txt -diff" feature/one
+    merge_with_line "${repository}" a.txt "${FAKE_TOKEN}" feature/two
+    assert_equals "a key that a merge adds itself is found" "commit $(git -C "${repository}" rev-parse HEAD): a.txt:1: secret" \
+        "$(run_check "${repository}" --branch develop | head -n 1 | cut -d : -f 1-4)"
+
+    repository="$(create_three_branches)"
+    merge_with_line "${repository}" a.txt "${FAKE_TOKEN}" feature/one feature/two
+    assert_equals "a key in a merge of three commits is found" "commit $(git -C "${repository}" rev-parse HEAD): a.txt:1: secret" \
+        "$(run_check "${repository}" --branch develop | head -n 1 | cut -d : -f 1-4)"
+}
+
+test_key_that_is_public_already() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.ts
+    git -C "${repository}" switch --quiet develop
+    commit_unchecked "${repository}" a.txt "${FAKE_TOKEN}"
+    git -C "${repository}" push --quiet origin develop 2> /dev/null
+    git -C "${repository}" switch --quiet feature/x
+    git -C "${repository}" merge --quiet --no-edit develop
+
+    assert_equals "a key that a merge brings from develop is not the branch's finding" "passes" "$(print_outcome run_check "${repository}" --branch refs/remotes/origin/develop)"
 }
 
 test_renamed_file() {
     local repository
-    repository="$(new_repository)"
+    repository="$(create_repository)"
     commit_unchecked "${repository}" old.ts "debugger;"
     git -C "${repository}" mv old.ts new.ts
 
@@ -51,7 +176,7 @@ test_renamed_file() {
 
 test_attribute_that_hides_a_diff() {
     local repository
-    repository="$(new_repository)"
+    repository="$(create_repository)"
     echo "*.ts -diff" > "${repository}/.gitattributes"
     echo "debugger;" > "${repository}/a.ts"
     git -C "${repository}" add --all
@@ -61,7 +186,7 @@ test_attribute_that_hides_a_diff() {
 
 test_file_that_is_only_announced() {
     local repository
-    repository="$(new_repository)"
+    repository="$(create_repository)"
     touch "${repository}/.env"
     git -C "${repository}" add --intent-to-add .env
 
@@ -70,7 +195,7 @@ test_file_that_is_only_announced() {
 
 test_mark_with_open_changes() {
     local repository
-    repository="$(new_repository)"
+    repository="$(create_repository)"
     commit_unchecked "${repository}" a.ts
     echo "stop();" > "${repository}/a.ts"
 
@@ -79,7 +204,7 @@ test_mark_with_open_changes() {
 
 test_mark_with_untracked_file() {
     local repository
-    repository="$(new_repository)"
+    repository="$(create_repository)"
     touch "${repository}/notes.txt"
 
     assert_equals "a file outside git does not stop the mark" "passes" "$(print_outcome run_check "${repository}" --mark-checked)"
@@ -87,7 +212,7 @@ test_mark_with_untracked_file() {
 
 test_mark_is_not_committed() {
     local repository
-    repository="$(new_repository)"
+    repository="$(create_repository)"
     run_check "${repository}" --mark-checked > /dev/null
 
     assert_equals "the mark is no file of the repo" "" "$(git -C "${repository}" status --porcelain)"
@@ -106,7 +231,7 @@ test_first_commit() {
 
 test_start_from_folder() {
     local repository
-    repository="$(new_repository)"
+    repository="$(create_repository)"
     mkdir -p "${repository}/.plans" "${repository}/src"
     touch "${repository}/.plans/upload-limit.md"
     echo "// TODO(upload-limit): later" > "${repository}/src/a.ts"
@@ -118,7 +243,7 @@ test_start_from_folder() {
 
 test_env_file_beside_a_fault() {
     local repository
-    repository="$(new_repository)"
+    repository="$(create_repository)"
     touch "${repository}/.env"
     git -C "${repository}" add .env
     rm "${repository:?}/${INSTALLED_SKILL:?}/check-added-lines.awk"
@@ -127,7 +252,7 @@ test_env_file_beside_a_fault() {
 }
 
 # Gives the script git's pre-push lines for these commits, and prints the outcome.
-pushed_outcome() {
+print_pushed_outcome() {
     local repository="$1"
     shift
     printf 'refs/heads/x %s refs/heads/x 0\n' "$@" > "${WORK_DIRECTORY}/refs"
@@ -136,14 +261,15 @@ pushed_outcome() {
 
 test_pushed_commit_that_git_does_not_know() {
     local repository
-    repository="$(new_repository)"
+    repository="$(create_repository)"
 
-    assert_equals "a commit that git does not know breaks the check and does not pass" "refused 128" "$(pushed_outcome "${repository}" "${UNKNOWN_COMMIT}")"
-    assert_equals "a refusal counts more than a later fault" "refused ${EXIT_REFUSED}" "$(pushed_outcome "${repository}" "$(git -C "${repository}" rev-parse HEAD)" "${UNKNOWN_COMMIT}")"
+    assert_equals "a commit that git does not know breaks the check and does not pass" "refused 128" "$(print_pushed_outcome "${repository}" "${UNKNOWN_COMMIT}")"
+    assert_equals "a refusal counts more than a later fault" "refused ${EXIT_REFUSED}" "$(print_pushed_outcome "${repository}" "$(git -C "${repository}" rev-parse HEAD)" "${UNKNOWN_COMMIT}")"
+    assert_equals "a refusal counts more than an earlier fault" "refused ${EXIT_REFUSED}" "$(print_pushed_outcome "${repository}" "${UNKNOWN_COMMIT}" "$(git -C "${repository}" rev-parse HEAD)")"
 }
 
 test_unknown_command() {
-    assert_equals "an unknown command is no refusal" "refused 2" "$(print_outcome run_check "$(new_repository)" --unknown)"
+    assert_equals "an unknown command is no refusal" "refused 2" "$(print_outcome run_check "$(create_repository)" --unknown)"
 }
 
 run_tests

@@ -1,7 +1,10 @@
 # Reads a unified diff with three lines of context and prints "path:line: rule: what is wrong" for
 # each added line that breaks a rule. Exits with exit_refused when it printed anything.
 #
-# Usage: ACTIVE_PLANS=<one name per line> LC_ALL=C awk -v exit_refused=<code> -f check-added-lines.awk < diff
+# Usage: ACTIVE_PLANS=<one name per line> LC_ALL=C awk -v checks=<checks> -v exit_refused=<code> -f check-added-lines.awk < diff
+#
+# checks is "all", or "code" for every rule but the one for keys, or "keys" for that one alone. With
+# "message" the input is no diff but the message of a commit, and only the rule for keys counts.
 #
 # It avoids "{36}" in patterns, because older versions of mawk, the awk of Ubuntu, do not know it.
 
@@ -17,8 +20,11 @@ function is_ignored(rule) {
     return index(ignored_here, "(" rule ")") > 0 || index(ignored_by_line_above, "(" rule ")") > 0
 }
 
-function report_at(line_number, rule, message) {
-    printf "%s:%d: %s: %s\n", path, line_number, rule, message
+# A key can also stand in a file's name or in the name of a plan, so the whole finding is searched for one.
+function report_at(line_number, rule, message,    finding) {
+    finding = path ":" line_number ": " rule ": " message
+    gsub(secret_pattern, "[not shown]", finding)
+    print finding
     has_findings = 1
 }
 
@@ -43,10 +49,10 @@ function classify_path(    file_name) {
     file_name = path
     sub(/.*\//, "", file_name)
     is_code = tolower(file_name) ~ /\.(cjs|cs|cts|js|jsx|mjs|mts|razor|ts|tsx)$/
-    is_script = tolower(file_name) ~ /\.(awk|bash|py|sh|tf|toml|yaml|yml)$/ || file_name !~ /\./
-    is_style = tolower(file_name) ~ /\.(css|scss)$/
-    is_sql = tolower(file_name) ~ /\.sql$/
     is_fixture = path ~ /(^|\/)fixtures?\//
+    is_script = tolower(file_name) ~ /\.(awk|bash|py|sh|tf|toml|yaml|yml)$/ || file_name !~ /\./
+    is_sql = tolower(file_name) ~ /\.sql$/
+    is_style = tolower(file_name) ~ /\.(css|scss)$/
     is_test = tolower(path) ~ /(^|\/)([^\/]*[._-])?(__tests__|tests?)\// || path ~ /Tests?\// || file_name ~ /\.(spec|test)\.[a-z]+$/ || file_name ~ /Tests?\.cs$/
 }
 
@@ -64,12 +70,12 @@ function read_ignored_rules(text,    ignored) {
 function check_secrets(text) {
     # No way out here: a key that git has stored counts as leaked.
     if (text ~ secret_pattern) {
-        report_at(line, "secret", "a key or a token, not shown here; take it out and revoke it if it is real (Dev Bible, Security)")
+        report_at(line, "secret", "a key or a token, not shown here; take it out of the commit that adds it (Dev Bible, Security)")
     }
 }
 
 function check_todo(text,    pattern, plan) {
-    pattern = todo_pattern()
+    pattern = choose_todo_pattern()
     if (is_fixture || pattern == "" || !match(text, pattern)) {
         return
     }
@@ -90,7 +96,7 @@ function check_todo(text,    pattern, plan) {
 
 # Gives the pattern for a TODO at the start of a comment, or an empty text for a file without code.
 # The last character that it matches is the one after TODO.
-function todo_pattern() {
+function choose_todo_pattern() {
     if (is_code || is_style) {
         return "(//+|/[*]+|^[ \t]*[*])[ \t]*TODO([^A-Za-z0-9_]|$)"
     }
@@ -103,11 +109,10 @@ function todo_pattern() {
     return ""
 }
 
+# A test may print, but it never needs a breakpoint.
 function check_debug_code(text) {
-    if (is_test) {
-        return
-    }
-    if (text ~ /(^|[^A-Za-z0-9_$])(console\.log|Console\.WriteLine)([^A-Za-z0-9_]|$)/ || text ~ /(^|[;{})]|\*\/|else)[ \t]*debugger[ \t]*([;}\/]|$)/) {
+    if (text ~ /(^|[;{})]|\*\/|else)[ \t]*debugger[ \t]*([;}\/]|$)/ ||
+        (!is_test && text ~ /(^|[^A-Za-z0-9_$])(console\.log|Console\.WriteLine)([^A-Za-z0-9_]|$)/)) {
         report("debug-code", "leftover debug output or breakpoint; use the logger or a test (Dev Bible, Debug code)")
     }
 }
@@ -188,7 +193,12 @@ function continue_catch(text) {
 }
 
 function check_added_line(text) {
-    check_secrets(text)
+    if (checks != "code") {
+        check_secrets(text)
+    }
+    if (checks == "keys") {
+        return
+    }
     check_todo(text)
     if (is_code && !is_fixture && !is_comment) {
         check_debug_code(text)
@@ -219,7 +229,7 @@ function read_line(text, is_added) {
     if (is_comment) {
         # A comment in a catch block gives a reason, and whether that one is good is for a reader.
         is_in_catch = 0
-    } else if (is_code && !is_fixture) {
+    } else if (is_code && !is_fixture && checks != "keys") {
         follow_catch(text, is_added)
     }
     ignored_by_line_above = is_comment ? ignored_here : ""
@@ -232,20 +242,36 @@ BEGIN {
         active_plans[plan_names[plan_index]] = 1
     }
 
-    # The forms are those that GitHub, Google and AWS document for their keys and tokens.
-    secret_pattern = "-----BEGIN [A-Z ]*PRIVATE KEY" \
-        "|gh[oprsu]_" repeat("[A-Za-z0-9]", 36) \
-        "|github_pat_" repeat("[A-Za-z0-9_]", 22) \
-        "|AIza" repeat("[A-Za-z0-9_-]", 35) \
-        "|(^|[^A-Za-z0-9])(AKIA|ASIA)" repeat("[A-Z0-9]", 16) "([^A-Za-z0-9]|$)"
-
     banned_type_pattern = "^[ \t]*(\\[[^]]*\\][ \t]*)*" \
         "((abstract|const|declare|default|export|file|internal|partial|private|protected|public|readonly|ref|sealed|static|unsafe)[ \t]+)*" \
         "(class|enum|interface|record|record[ \t]+class|record[ \t]+struct|struct|type)[ \t]+" \
         "(Common|Data|Handler|Helper|Info|Item|Manager|Misc|Object|Processor|Shared|Temp|Util)([^A-Za-z0-9_]|$)"
+
+    # The forms that Anthropic, AWS, GitHub and Google give their keys and tokens, and a private key.
+    secret_pattern = "sk-ant-[a-z]+[0-9]+-" repeat("[A-Za-z0-9_-]", 32) \
+        "|(^|[^A-Za-z0-9])(AKIA|ASIA)" repeat("[A-Z0-9]", 16) "([^A-Za-z0-9]|$)" \
+        "|gh[oprsu]_" repeat("[A-Za-z0-9]", 36) \
+        "|github_pat_" repeat("[A-Za-z0-9_]", 22) \
+        "|AIza" repeat("[A-Za-z0-9_-]", 35) \
+        "|-----BEGIN [A-Z ]*PRIVATE KEY"
+
+    if (checks == "message") {
+        path = "commit message"
+        line = 1
+    }
 }
 
-/^diff --git / { is_in_hunk = 0; path = ""; next }
+checks == "message" { check_secrets($0); line++; next }
+
+/^diff --git / { header = $0; is_in_hunk = 0; path = ""; next }
+
+# Only a name that this change brings. Taking out a file with a key in its name is fine.
+!is_in_hunk && /^(new file mode|rename to) / && checks != "code" && (/^rename/ ? $0 : header) ~ secret_pattern {
+    path = "file name"
+    report_at(0, "secret", "a key or a token, not shown here; rename the file in the commit that adds it (Dev Bible, Security)")
+    path = ""
+    next
+}
 
 !is_in_hunk && /^\+\+\+ / {
     if ($0 != "+++ /dev/null") {

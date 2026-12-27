@@ -5,7 +5,9 @@ set -euo pipefail
 # shellcheck source=../library.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../library.sh"
 
-REPOSITORY="$(new_repository)"
+readonly FAKE_CAPITALS="AAAAAAAAAAAAAAAA"
+
+REPOSITORY="$(create_repository)"
 readonly REPOSITORY
 mkdir -p "${REPOSITORY}/.plans/archive/0003-old-plan" "${REPOSITORY}/.plans/0012-proof-score"
 touch "${REPOSITORY}/.plans/archive/0003-old-plan/README.md" "${REPOSITORY}/.plans/0012-proof-score/README.md" "${REPOSITORY}/.plans/upload-limit.md"
@@ -13,10 +15,6 @@ git -C "${REPOSITORY}" add --all
 git -C "${REPOSITORY}" commit --quiet --message "plans"
 START_COMMIT="$(git -C "${REPOSITORY}" rev-parse HEAD)"
 readonly START_COMMIT
-
-# Put together here, so that no file of this repo holds a text in the form of a key.
-readonly FAKE_CAPITALS="AAAAAAAAAAAAAAAA"
-readonly FAKE_LETTERS="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 # Runs the script on every open change, and puts the repo back as it was at the start.
 print_findings() {
@@ -71,6 +69,8 @@ test_debug_code() {
     assert_equals "debugger before a comment is found" "1 debug-code" "$(print_rules src/a.ts 'debugger // look here\n')"
     assert_equals "code after a comment on the same line is read" "1 debug-code,3 debug-code" "$(print_rules src/a.ts '/* one */ console.log("x");\n/* two\n*/ debugger;\n')"
     assert_equals "a line of a file from Windows is read" "1 debug-code" "$(print_rules src/a.ts 'debugger\r\n')"
+    assert_equals "debugger in a test is found" "1 debug-code" "$(print_rules tests/a.test.ts 'debugger;\n')"
+    assert_equals "debug code in a fixture is fine" "" "$(print_rules tests/fixtures/a.ts 'console.log("x");\ndebugger;\n')"
     assert_equals "console.log in a test is fine" "" "$(print_rules tests/a.test.ts 'console.log("x");\n')"
     assert_equals "Console.WriteLine in a C# test project is fine" "" "$(print_rules Core.Tests/A.cs 'Console.WriteLine("x");\n')"
     assert_equals "Console.WriteLine in a folder of unit tests is fine" "" "$(print_rules Core.UnitTests/A.cs 'Console.WriteLine("x");\n')"
@@ -112,6 +112,7 @@ test_empty_catch() {
     assert_equals "a function after the catch of a promise may be empty" "" "$(print_rules src/a.ts 'run().catch(report).then(() => {});\n')"
     assert_equals "an empty catch with a space after its brace is found" "1 empty-catch" "$(print_rules src/a.ts '} catch { \n}\n')"
     assert_equals "an empty catch in a test is found" "1 empty-catch" "$(print_rules tests/a.test.ts 'try { run(); } catch {}\n')"
+    assert_equals "an empty catch in a fixture is fine" "" "$(print_rules tests/fixtures/a.ts 'try { run(); } catch {}\n')"
     assert_equals "a catch with a body is fine" "" "$(print_rules src/a.ts '} catch (error) {\n    report(error);\n}\n')"
     assert_equals "a C# catch with a body is fine" "" "$(print_rules src/A.cs 'catch (Exception)\n{\n    throw;\n}\n')"
     assert_equals "a catch with a reason in it is left to the reader" "" "$(print_rules src/a.ts '} catch {\n    // The file is gone already.\n}\n')"
@@ -149,6 +150,7 @@ test_type_name() {
     assert_equals "a type is found after every modifier" "16 banned-name" \
         "$(count_findings src/A.cs {abstract,const,declare,default,export,file,internal,partial,private,protected,public,readonly,ref,sealed,static,unsafe}" class Data")"
     assert_equals "a banned interface name is found in a test" "1 banned-name" "$(print_rules tests/a.test.ts 'interface Info {\n')"
+    assert_equals "a banned name in a fixture is fine" "" "$(print_rules tests/fixtures/a.ts 'class Manager {}\n')"
     assert_equals "a name that only ends in a banned word is fine" "" "$(print_rules src/a.ts 'class ViewManager {}\ninterface ItemList {}\n')"
     assert_equals "a sentence about a type is fine" "" "$(print_rules src/a.ts '// The type Data is gone.\nconst hint = "class Data";\n')"
 }
@@ -171,26 +173,60 @@ test_skipped_test() {
         "$(count_findings tests/a.test.ts 'test("adds", { '{only,skip,todo}': true });')"
     assert_equals "every other way to skip is found" "4 skipped-test" \
         "$(count_findings tests/a.test.ts 't.todo("slow");' '[Theory(Skip = "slow")]' '[Explicit]' '[Ignore]')"
+    assert_equals "a skipped test in a fixture is fine" "" "$(print_rules tests/fixtures/a.test.ts 'it.skip("adds");\n')"
     assert_equals "code outside tests may skip" "" "$(print_rules src/a.ts 'it.skip("adds");\n')"
     assert_equals "a function named fit is fine" "" "$(print_rules tests/a.test.ts 'const curve = fit(points);\n')"
 }
 
 test_secrets() {
     assert_equals "a private key is found in any file" "1 secret" "$(print_rules notes.txt "-----BEGIN RSA PRIV""ATE KEY-----\n")"
-    assert_equals "a GitHub token is found" "1 secret" "$(print_rules docs/a.md "gh""p_${FAKE_LETTERS}\n")"
+    assert_equals "a GitHub token is found" "1 secret" "$(print_rules docs/a.md "${FAKE_TOKEN}\n")"
+    assert_equals "an Anthropic key is found" "1 secret" "$(print_rules a.txt "sk-""ant-api03-${FAKE_LETTERS:0:32}\n")"
+    assert_equals "an Anthropic key that is one letter short is fine" "" "$(print_rules a.txt "sk-""ant-api03-${FAKE_LETTERS:0:31}\n")"
     assert_equals "every kind of GitHub token is found" "5 secret" "$(count_findings a.txt gh{o,p,r,s,u}"_${FAKE_LETTERS}")"
     assert_equals "a fine-grained GitHub token is found" "1 secret" "$(print_rules a.json "github_""pat_${FAKE_LETTERS}\n")"
     assert_equals "a Google key is found in a fixture" "1 secret" "$(print_rules tests/fixtures/a.json "AI""za${FAKE_LETTERS}\n")"
     assert_equals "an AWS key is found" "1 secret" "$(print_rules a.yml "key: AK""IA${FAKE_CAPITALS}\n")"
     assert_equals "a temporary AWS key is found" "1 secret" "$(print_rules a.yml "key: AS""IA${FAKE_CAPITALS}\n")"
-    assert_equals "a GitHub token that is one letter short is fine" "" "$(print_rules a.yml "gh""p_${FAKE_LETTERS%a}\n")"
+    assert_equals "a GitHub token that is one letter short is fine" "" "$(print_rules a.yml "${FAKE_TOKEN%a}\n")"
     assert_equals "a short text with the same start is fine" "" "$(print_rules a.yml "gh""p_short AK""IA1\n")"
 }
 
-test_secret_is_not_printed() {
-    echo "gh""p_${FAKE_LETTERS}" > "${REPOSITORY}/a.txt"
+test_secret_in_file_that_is_no_text() {
+    assert_equals "a key after a zero byte is found" "1 secret" "$(print_rules a.bin "a\\0000 ${FAKE_TOKEN}\n")"
+    iconv -f UTF-8 -t UTF-16LE <<< "${FAKE_TOKEN}" > "${REPOSITORY}/a.txt"
+    assert_equals "a key in UTF-16 is found" "a.txt:1: secret" "$(print_findings | cut -d : -f 1-3)"
+}
 
-    assert_equals "a finding does not print the token" "0" "$(print_findings | grep -c "${FAKE_LETTERS}")"
+test_secret_in_file_name() {
+    assert_equals "a key in the name of an empty file is found" "0 secret" "$(print_rules "${FAKE_TOKEN}.txt" '')"
+
+    touch "${REPOSITORY}/${FAKE_TOKEN}.txt" "${REPOSITORY}/a.txt"
+    seq 40 > "${REPOSITORY}/lines.txt"
+    git -C "${REPOSITORY}" add --all
+    git -C "${REPOSITORY}" commit --quiet --message "a file with a bad name"
+    git -C "${REPOSITORY}" mv lines.txt "${FAKE_TOKEN}.lines"
+    assert_equals "a key in the new name of a file is found" "file name:0: secret" "$(print_findings | cut -d : -f 1-3)"
+}
+
+test_deleted_file_with_secret_in_its_name() {
+    touch "${REPOSITORY}/${FAKE_TOKEN}.txt"
+    git -C "${REPOSITORY}" add --all
+    git -C "${REPOSITORY}" commit --quiet --message "a file with a bad name"
+    git -C "${REPOSITORY}" rm --quiet "${FAKE_TOKEN}.txt"
+
+    assert_equals "taking out a file with a key in its name is fine" "" "$(print_findings)"
+}
+
+test_secret_is_not_printed() {
+    local findings
+    echo "${FAKE_TOKEN}" > "${REPOSITORY}/a.txt"
+    echo "debugger;" > "${REPOSITORY}/${FAKE_TOKEN}.ts"
+    echo "// TODO(sk-""ant-api03-${FAKE_LETTERS}): later" > "${REPOSITORY}/a.ts"
+    findings="$(print_findings)"
+
+    assert_equals "each of the findings is there" "5" "$(grep -c '' <<< "${findings}")"
+    assert_equals "no finding prints a key" "0" "$(grep -c "${FAKE_LETTERS}" <<< "${findings}")"
 }
 
 test_env_files() {
@@ -229,7 +265,7 @@ test_way_out() {
         "$(print_rules src/a.ts '// check-ignore(debug-code): the output of the command\nconsole.log(help);\nconsole.log(help);\n')"
     assert_equals "a way out at the end of a line does not reach the next one" "2 debug-code" \
         "$(print_rules src/a.ts 'console.log(help); // check-ignore(debug-code): the output\nconsole.log(help);\n')"
-    assert_equals "a key has no way out" "1 secret" "$(print_rules a.ts "// check-ignore(secret): fake gh""p_${FAKE_LETTERS}\n")"
+    assert_equals "a key has no way out" "1 secret" "$(print_rules a.ts "// check-ignore(secret): fake ${FAKE_TOKEN}\n")"
 }
 
 test_paths() {
