@@ -83,6 +83,92 @@ test_merge_of_branch_that_no_remote_has() {
     assert_equals "a mark on the merge covers both branches" "passes" "$(push_outcome "${repository}" feature/x)"
 }
 
+# Prints a new repo in which develop, also on the remote, and feature/x hold the same file a.ts.
+new_branch_with_shared_file() {
+    local repository
+    repository="$(new_branch)"
+    commit_unchecked "${repository}" a.ts "first"
+    git -C "${repository}" push --quiet origin feature/x:develop 2> /dev/null
+    git -C "${repository}" branch --quiet --force develop feature/x
+    echo "${repository}"
+}
+
+# Prints a repo whose feature/x has a mark and then a merge of develop that was not finished: both changed a.ts.
+new_unfinished_merge() {
+    local repository
+    repository="$(new_branch_with_shared_file)"
+    echo "own" > "${repository}/a.ts"
+    commit_unchecked "${repository}" own.ts
+    mark_checked "${repository}"
+    git -C "${repository}" switch --quiet develop
+    echo "theirs" > "${repository}/a.ts"
+    commit_unchecked "${repository}" theirs.ts
+    git -C "${repository}" push --quiet origin develop 2> /dev/null
+    git -C "${repository}" switch --quiet feature/x
+    git -C "${repository}" merge develop > /dev/null 2>&1 || true
+    echo "${repository}"
+}
+
+test_merge_with_conflict() {
+    local repository
+    repository="$(new_unfinished_merge)"
+    echo "both" > "${repository}/a.ts"
+    git -C "${repository}" commit --quiet --all --no-edit
+
+    assert_equals "a merge with a resolved conflict needs a new check" "refused 1" "$(push_outcome "${repository}" feature/x)"
+    assert_equals "the refusal names the merge commit" "1" \
+        "$(grep -c "^Not pushed: merge commit $(git -C "${repository}" rev-parse HEAD) on feature/x is not checked" "${WORK_DIRECTORY}/output")"
+    mark_checked "${repository}"
+    assert_equals "a mark on a merge with a resolved conflict is enough" "passes" "$(push_outcome "${repository}" feature/x)"
+}
+
+test_merge_with_manual_change() {
+    local repository
+    repository="$(new_branch)"
+    commit_unchecked "${repository}" a.ts
+    mark_checked "${repository}"
+    git -C "${repository}" switch --quiet develop
+    commit_unchecked "${repository}" theirs.ts
+    git -C "${repository}" push --quiet origin develop 2> /dev/null
+    git -C "${repository}" switch --quiet feature/x
+    git -C "${repository}" merge --quiet --no-commit develop 2> /dev/null
+    commit_unchecked "${repository}" b.ts
+
+    assert_equals "a merge with a manual change needs a new check" "refused 1" "$(push_outcome "${repository}" feature/x)"
+    mark_checked "${repository}"
+    assert_equals "a mark on a merge with a manual change is enough" "passes" "$(push_outcome "${repository}" feature/x)"
+}
+
+# The merge keeps a file that develop deleted. No line differs, but somebody chose it.
+test_merge_that_keeps_deleted_file() {
+    local repository
+    repository="$(new_branch_with_shared_file)"
+    commit_unchecked "${repository}" a.ts
+    mark_checked "${repository}"
+    git -C "${repository}" switch --quiet develop
+    git -C "${repository}" rm --quiet a.ts
+    commit_unchecked "${repository}" theirs.ts "theirs"
+    git -C "${repository}" push --quiet origin develop 2> /dev/null
+    git -C "${repository}" switch --quiet feature/x
+    git -C "${repository}" merge develop > /dev/null 2>&1 || true
+    git -C "${repository}" add a.ts
+    git -C "${repository}" commit --quiet --no-edit
+
+    assert_equals "a merge that keeps a deleted file needs a new check" "refused 1" "$(push_outcome "${repository}" feature/x)"
+}
+
+test_merge_that_git_cannot_show() {
+    local first_version repository
+    repository="$(new_unfinished_merge)"
+    git -C "${repository}" commit --quiet --all --no-edit
+    # Git needs the version before the two changes to repeat the merge.
+    first_version="$(git -C "${repository}" rev-parse "$(git -C "${repository}" merge-base HEAD^1 HEAD^2):a.ts")"
+    rm -f "${repository}/.git/objects/${first_version:0:2}/${first_version:2}"
+
+    assert_equals "a push is refused when git cannot show a merge" "refused 1" "$(push_outcome "${repository}" feature/x)"
+    assert_equals "the refusal says that the check broke" "1" "$(grep -c '^Not pushed: the Dev Bible check broke (exit 128)' "${WORK_DIRECTORY}/output")"
+}
+
 test_branch_without_own_commits() {
     assert_equals "a new branch without own commits passes" "passes" "$(push_outcome "$(new_branch)" feature/x)"
 }
@@ -155,29 +241,39 @@ test_submodule() {
     assert_equals "a submodule has its own mark" "passes" "$(push_outcome "${parent}/child" feature/y)"
 }
 
-test_broken_check() {
-    local repository
-    repository="$(new_branch)"
-    commit_unchecked "${repository}" a.ts
+# Takes a repo and the name of one file of the skill, and prints how a push without that file ends.
+outcome_without() {
+    local repository="$1"
+    local file="$2"
     prepare_session
-    mv "${SESSION_HOOKS_COPY}/check-dev-bible.sh" "${WORK_DIRECTORY}/whole"
-    echo "not-a-command" > "${SESSION_HOOKS_COPY}/check-dev-bible.sh"
-
-    assert_equals "a push goes through when the check breaks" "passes" "$(push_outcome "${repository}" feature/x)"
-    mv "${WORK_DIRECTORY}/whole" "${SESSION_HOOKS_COPY}/check-dev-bible.sh"
-    assert_equals "a push warns when the check breaks" "1" "$(grep -c '^WARNING: the Dev Bible check broke (exit 127)' "${WORK_DIRECTORY}/output")"
+    mv "${SESSION_HOOKS_COPY}/${file}" "${WORK_DIRECTORY}/missing"
+    push_outcome "${repository}" feature/x
+    mv "${WORK_DIRECTORY}/missing" "${SESSION_HOOKS_COPY}/${file}"
 }
 
-test_missing_shared_file() {
-    local repository
+test_missing_parts() {
+    local file repository
     repository="$(new_branch)"
     commit_unchecked "${repository}" a.ts
-    prepare_session
-    mv "${SESSION_HOOKS_COPY}/run-hook.sh" "${WORK_DIRECTORY}/missing"
+    mark_checked "${repository}"
+    for file in check-dev-bible.sh run-hook.sh; do
+        assert_equals "a push is refused when ${file} is missing, also with a mark" "refused 1" "$(outcome_without "${repository}" "${file}")"
+        assert_equals "the refusal names the missing ${file}" "1" "$(grep -c "/${file}: No such file" "${WORK_DIRECTORY}/output")"
+        assert_equals "the refusal without ${file} names the way out" "1" "$(grep -c '^Not pushed: .* The owner can push from a terminal of their own' "${WORK_DIRECTORY}/output")"
+    done
+    assert_equals "the same push passes when nothing is missing" "passes" "$(push_outcome "${repository}" feature/x)"
+}
 
-    assert_equals "a push goes through when the hooks' shared file is missing" "passes" "$(push_outcome "${repository}" feature/x)"
-    mv "${WORK_DIRECTORY}/missing" "${SESSION_HOOKS_COPY}/run-hook.sh"
-    assert_equals "a push warns when the hooks' shared file is missing" "1" "$(grep -c '^WARNING: ' "${WORK_DIRECTORY}/output")"
+test_missing_parts_in_repo_without_skill() {
+    local file repository
+    for file in check-dev-bible.sh run-hook.sh; do
+        repository="$(new_branch)"
+        git -C "${repository}" rm -r --quiet .claude
+        git -C "${repository}" commit --quiet --message "no skill"
+        git -C "${repository}" push --quiet origin feature/x:develop 2> /dev/null
+        commit_unchecked "${repository}" a.ts
+        assert_equals "a repo without the skill on develop pushes freely when ${file} is missing" "passes" "$(outcome_without "${repository}" "${file}")"
+    done
 }
 
 test_own_hook() {

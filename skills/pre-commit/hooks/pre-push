@@ -2,9 +2,20 @@
 # Refuses a push of commits that the skill pre-commit has not checked, then runs the repo's own
 # pre-push hook. Git gives one line for each pushed ref on standard input.
 
+# Refuses when the check could not run. A key that is pushed to a public repo has leaked before CI or
+# the reviewer looks at it.
+refuse_without_check() {
+    echo "Not pushed: $1, as the lines above say, so nothing has checked this push. The owner can push from a terminal of their own, where this hook is off." >&2
+    exit 1
+}
+
 # shellcheck source=../run-hook.sh
 if ! source "$(dirname "$0")/../run-hook.sh"; then
-    echo "WARNING: the Dev Bible check is incomplete, so git goes on without it." >&2
+    # The same question as has_skill in the file that is missing.
+    if git rev-parse --verify --quiet "refs/remotes/origin/develop:.claude/skills/pre-commit" > /dev/null; then
+        refuse_without_check "the Dev Bible check is incomplete"
+    fi
+    echo "WARNING: the Dev Bible hooks are incomplete, so git goes on without the repo's own pre-push hook." >&2
     exit 0
 fi
 
@@ -17,7 +28,7 @@ print_pushed_refs() {
     fi
 }
 
-require_check --pushed < <(print_pushed_refs)
+require_check --pushed < <(print_pushed_refs) || refuse_without_check "the Dev Bible check broke (exit $?)"
 
 own_hook="$(print_own_hook)"
 if has_own_hook "${own_hook}"; then

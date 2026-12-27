@@ -17,6 +17,7 @@ readonly DEFAULT_BASE="origin/develop"
 # Not 1, the code that bash and git give for faults of their own.
 readonly EXIT_REFUSED=3
 readonly EXIT_USAGE=2
+readonly HOW_TO_CHECK="Run the skill pre-commit on this branch, then push again."
 readonly MARK_FILE_NAME="dev-bible-checked"
 readonly REMOTE_BRANCH_PREFIX="refs/heads/"
 
@@ -116,12 +117,28 @@ list_marked_commits() {
     fi
 }
 
+# Takes revisions for git rev-list and prints the first merge commit among them that git would not
+# make by itself, because somebody settled a conflict or changed a line by hand. Git repeats each
+# merge and shows the difference. For a merge of three or more commits it only prints a warning, so
+# such a merge counts too. The options keep a person's settings from adding or hiding something.
+find_merge_with_own_changes() {
+    local merge_commit merge_commits own_changes
+    merge_commits="$(git rev-list --merges "$@")" || return
+    for merge_commit in ${merge_commits}; do
+        own_changes="$(git show --format= --ignore-submodules=none --no-ext-diff --no-show-signature --no-textconv --remerge-diff "${merge_commit}")" || return
+        if [ -n "${own_changes}" ]; then
+            echo "${merge_commit}"
+            return
+        fi
+    done
+}
+
 # Refuses a pushed branch with a commit that no mark covers. A mark covers its commit and all below it.
-# What a remote already has was checked before its own push. A merge commit itself needs no mark.
+# What a remote already has was checked before its own push. A merge that git made by itself needs no mark.
 check_pushed_branch() {
     local commit="$1"
     local branch="$2"
-    local marked_commit marked_commits unchecked_commit
+    local marked_commit marked_commits unchecked_commit unchecked_merge
     # Everything after --not is left out, also the marked commits that are added below.
     local revisions=("${commit}" --not --remotes)
     # The caller handles the exit code, which turns off "set -e" in here.
@@ -130,11 +147,15 @@ check_pushed_branch() {
         revisions+=("${marked_commit}")
     done
     unchecked_commit="$(git rev-list --no-merges --max-count=1 "${revisions[@]}")" || return
-    if [ -z "${unchecked_commit}" ]; then
-        return
+    if [ -n "${unchecked_commit}" ]; then
+        echo "Not pushed: commit ${unchecked_commit} on ${branch} is not checked. ${HOW_TO_CHECK}"
+        return "${EXIT_REFUSED}"
     fi
-    echo "Not pushed: commit ${unchecked_commit} on ${branch} is not checked. Run the skill pre-commit on this branch, then push again."
-    return "${EXIT_REFUSED}"
+    unchecked_merge="$(find_merge_with_own_changes "${revisions[@]}")" || return
+    if [ -n "${unchecked_merge}" ]; then
+        echo "Not pushed: merge commit ${unchecked_merge} on ${branch} is not checked, and git did not make it by itself, for example because of a conflict. ${HOW_TO_CHECK}"
+        return "${EXIT_REFUSED}"
+    fi
 }
 
 # Reads git's lines "<local ref> <local commit> <remote ref> <remote commit>", one for each pushed ref.

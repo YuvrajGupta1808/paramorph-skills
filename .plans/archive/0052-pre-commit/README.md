@@ -37,6 +37,8 @@ This is pull request 3 of the plan `paramorph-studio/.plans/0052-claude-skills/`
 - The mark file keeps older marks, so that a change between two branches needs no second check.
 - `pre-push` looks only at commits that no remote has yet. Otherwise a new branch without own commits would be refused for the newest commit of `develop`.
 - `pre-push` looks at both sides of a merge. At first it followed only the branch itself, so a merge of a local branch, such as one that another agent wrote in a worktree, brought in commits that nobody had checked.
+- `pre-push` asks for a mark on a merge that git did not make by itself. The edits that settle a conflict are lines that nobody else has checked. A merge of three or more commits counts as such a merge, because `git show --remerge-diff` does not repeat it.
+- When the check breaks, `pre-push` refuses and `pre-commit` only warns. At first both let through, but after a push it is too late to stop a key. A repo without the skill on its `develop` is refused nothing, also when a file of the hooks is missing.
 - `pre-push` lets tags through. Only a branch gets a pull request, and release tags belong to the owner.
 - Git runs a copy of the hooks from `origin/develop`. The first design set `core.hooksPath` to the folder in the work tree. There a branch from a fork could bring its own `post-checkout`, and git ran it as soon as the branch was checked out.
 - The copy lies in the repo's git directory and not under `~/.claude`, so each repo has the version of its own `develop`, and a clone that is deleted leaves nothing behind.

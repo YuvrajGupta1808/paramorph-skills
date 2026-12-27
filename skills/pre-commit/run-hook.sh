@@ -15,8 +15,8 @@ has_skill() {
     git rev-parse --verify --quiet "${SKILL_ON_DEVELOP}" > /dev/null
 }
 
-# Runs the check and ends the hook when it refuses. A check that breaks stops nobody, because CI and
-# the reviewer still look at the change.
+# Runs the check and ends the hook when it refuses. When the check breaks, it returns that exit code,
+# and each hook decides what follows.
 require_check() {
     local exit_code=0
     if ! has_skill; then
@@ -26,9 +26,7 @@ require_check() {
     if [ "${exit_code}" -eq "${CHECK_REFUSED}" ]; then
         exit "${HOOK_REFUSED}"
     fi
-    if [ "${exit_code}" -ne 0 ]; then
-        echo "WARNING: the Dev Bible check broke (exit ${exit_code}), so git goes on without it." >&2
-    fi
+    return "${exit_code}"
 }
 
 # Prints the path of the repo's own hook of this name. Our core.hooksPath hides it from git.

@@ -74,10 +74,11 @@ bash .claude/skills/pre-commit/check-dev-bible.sh --branch origin/develop \
   && bash .claude/skills/pre-commit/check-dev-bible.sh --mark-checked
 ```
 
-- The mark is for the content of the newest commit and covers all commits below it, so commit first. A later commit needs a new check. So does a merge of a branch that was never pushed, but not a merge of `origin/develop`.
+- The mark is for the content of the newest commit and covers all commits below it, so commit first. A later commit needs a new check. So does a merge of a branch that was never pushed, and a merge in which you settled a conflict or changed a line. A merge of `origin/develop` that git makes by itself needs none.
 - The script prints nothing when it finds nothing. When it finds something, no mark is set: fix that, commit and run both again.
 - After a small later commit, read that commit in full, and go through points 1, 2 and 7 for the whole branch again.
 - Mark only what you have read. Never use `--no-verify`, and never write the mark by hand.
+- When a push is refused because the check broke, no mark helps. Tell the user what the message says is broken. They can push from a terminal of their own.
 - When the script is wrong, put a comment on the line or alone on the line above it: `check-ignore(<rule>): <reason>`. The reviewer reads the reason. Keys and `.env` files have no such way out.
 
 Answer with what you found and fixed, what you left and why, and the tests that ran.
