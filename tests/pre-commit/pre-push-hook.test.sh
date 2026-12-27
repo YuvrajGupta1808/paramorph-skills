@@ -157,6 +157,24 @@ test_merge_that_keeps_deleted_file() {
     assert_equals "a merge that keeps a deleted file needs a new check" "refused 1" "$(push_outcome "${repository}" feature/x)"
 }
 
+# Git cannot repeat such a merge, so nobody can say that it is clean.
+test_merge_of_three_commits() {
+    local name repository
+    repository="$(new_branch)"
+    for name in one two; do
+        git -C "${repository}" switch --quiet --create "feature/${name}" develop
+        commit_unchecked "${repository}" "${name}.ts"
+        mark_checked "${repository}"
+    done
+    git -C "${repository}" switch --quiet feature/x
+    commit_unchecked "${repository}" a.ts
+    mark_checked "${repository}"
+    git -C "${repository}" merge --quiet --no-edit feature/one feature/two > /dev/null
+
+    assert_equals "a merge of three commits needs a new check" "refused 1" "$(push_outcome "${repository}" feature/x)"
+    assert_equals "the refusal of a merge of three commits names the merge" "1" "$(grep -c '^Not pushed: merge commit ' "${WORK_DIRECTORY}/output")"
+}
+
 test_merge_that_git_cannot_show() {
     local first_version repository
     repository="$(new_unfinished_merge)"
