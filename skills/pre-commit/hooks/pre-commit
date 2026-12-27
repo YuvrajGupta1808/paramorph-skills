@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Checks the lines that a commit adds, then runs the repo's own pre-commit hook.
+
+# shellcheck source=../run-hook.sh
+if ! source "$(dirname "$0")/../run-hook.sh"; then
+    echo "WARNING: the Dev Bible check is incomplete, so git goes on without it." >&2
+    exit 0
+fi
+
+# The lines of a merge, a cherry-pick and a revert are other commits' lines, which were checked there.
+is_taking_other_commits() {
+    local state
+    for state in CHERRY_PICK_HEAD MERGE_HEAD REVERT_HEAD; do
+        if [ -e "$(git rev-parse --git-path "${state}")" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+if ! is_taking_other_commits; then
+    require_check --staged
+fi
+
+own_hook="$(print_own_hook)"
+if has_own_hook "${own_hook}"; then
+    exec "${own_hook}" "$@"
+fi

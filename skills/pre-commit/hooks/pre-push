@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Refuses a push of commits that the skill pre-commit has not checked, then runs the repo's own
+# pre-push hook. Git gives one line for each pushed ref on standard input.
+
+# shellcheck source=../run-hook.sh
+if ! source "$(dirname "$0")/../run-hook.sh"; then
+    echo "WARNING: the Dev Bible check is incomplete, so git goes on without it." >&2
+    exit 0
+fi
+
+pushed_refs="$(cat)"
+
+# Prints git's lines again, because both the check and the repo's own hook read them.
+print_pushed_refs() {
+    if [ -n "${pushed_refs}" ]; then
+        printf '%s\n' "${pushed_refs}"
+    fi
+}
+
+require_check --pushed < <(print_pushed_refs)
+
+own_hook="$(print_own_hook)"
+if has_own_hook "${own_hook}"; then
+    print_pushed_refs | "${own_hook}" "$@"
+fi

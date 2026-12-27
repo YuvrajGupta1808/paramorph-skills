@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# Tests what the script finds in the lines that a commit adds.
+set -euo pipefail
+
+# shellcheck source=../library.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../library.sh"
+
+REPOSITORY="$(new_repository)"
+readonly REPOSITORY
+mkdir -p "${REPOSITORY}/.plans/archive/0003-old-plan" "${REPOSITORY}/.plans/0012-proof-score"
+touch "${REPOSITORY}/.plans/archive/0003-old-plan/README.md" "${REPOSITORY}/.plans/0012-proof-score/README.md" "${REPOSITORY}/.plans/upload-limit.md"
+git -C "${REPOSITORY}" add --all
+git -C "${REPOSITORY}" commit --quiet --message "plans"
+
+# Put together here, so that no file of this repo holds a text in the form of a key.
+readonly FAKE_LETTERS="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+readonly FAKE_CAPITALS="AAAAAAAAAAAAAAAA"
+
+# Runs the script on what is staged, and takes the change back.
+print_findings() {
+    git -C "${REPOSITORY}" add --all --force
+    (cd "${REPOSITORY}" && bash "${INSTALLED_SKILL}/check-dev-bible.sh" --staged) || true
+    git -C "${REPOSITORY}" reset --quiet --hard
+}
+
+# Prints "line rule" for each finding in a new file with this content, joined by commas.
+print_rules() {
+    local path="$1"
+    local content="$2"
+    mkdir -p "$(dirname "${REPOSITORY}/${path}")"
+    printf '%b' "${content}" > "${REPOSITORY}/${path}"
+    print_findings | sed -E 's/^.*:([0-9]+): ([a-z-]+): .*/\1 \2/' | paste -s -d , -
+}
+
+test_debug_code() {
+    assert_equals "console.log is found" "1 debug-code" "$(print_rules src/a.ts 'console.log("x");\n')"
+    assert_equals "Console.WriteLine is found" "1 debug-code" "$(print_rules src/A.cs '    System.Console.WriteLine("x");\n')"
+    assert_equals "debugger is found" "1 debug-code" "$(print_rules src/a.ts 'if (isOpen) debugger;\n')"
+    assert_equals "debugger without a semicolon is found" "1 debug-code" "$(print_rules src/a.js 'debugger\n')"
+    assert_equals "a line of a file from Windows is read" "1 debug-code" "$(print_rules src/a.ts 'debugger\r\n')"
+    assert_equals "console.log in a test is fine" "" "$(print_rules tests/a.test.ts 'console.log("x");\n')"
+    assert_equals "Console.WriteLine in a C# test project is fine" "" "$(print_rules Core.Tests/A.cs 'Console.WriteLine("x");\n')"
+    assert_equals "a longer name is fine" "" "$(print_rules src/a.ts 'myconsole.log("x");\nconsole.logger();\n')"
+    assert_equals "the word debugger in a text is fine" "" "$(print_rules src/a.ts 'const hint = "Use a debugger.";\n// a debugger;\n')"
+    assert_equals "a document may name console.log" "" "$(print_rules docs/a.md 'console.log("x")\n')"
+}
+
+test_todo() {
+    assert_equals "a TODO without a name is found" "1 todo" "$(print_rules src/a.ts '// TODO: later\n')"
+    assert_equals "a TODO at the end of a line is found" "1 todo" "$(print_rules src/a.ts 'call(); // TODO\n')"
+    assert_equals "a TODO in a shell script is found" "1 todo" "$(print_rules scripts/a.sh '# TODO later\n')"
+    assert_equals "a TODO in a file without an ending is found" "1 todo" "$(print_rules Dockerfile '# TODO later\n')"
+    assert_equals "a TODO in SQL is found" "1 todo" "$(print_rules migrations/1.sql '-- TODO later\n')"
+    assert_equals "a TODO with an issue is fine" "" "$(print_rules src/a.ts '// TODO(#42): later\n')"
+    assert_equals "a TODO with an active plan is fine" "" "$(print_rules src/a.ts '// TODO(upload-limit): later\n')"
+    assert_equals "a TODO with a plan's number and name is fine" "" "$(print_rules src/a.ts '// TODO(0012-proof-score): later\n')"
+    assert_equals "a TODO with a plan's name alone is fine" "" "$(print_rules src/a.ts '// TODO(proof-score): later\n')"
+    assert_equals "a TODO with a plan in paramorph-studio is fine" "" "$(print_rules src/a.ts '// TODO(paramorph-studio/any-plan): later\n')"
+    assert_equals "a TODO with an archived plan is found" "1 todo" "$(print_rules src/a.ts '// TODO(old-plan): later\n')"
+    assert_equals "a TODO inside a sentence is fine" "" "$(print_rules src/a.ts '// Reads each TODO of a file.\n// TODOS\n')"
+    assert_equals "a TODO in a fixture is fine" "" "$(print_rules tests/fixtures/a.ts '// TODO: later\n')"
+}
+
+test_empty_catch() {
+    assert_equals "an empty catch on one line is found" "1 empty-catch" "$(print_rules src/a.ts 'try { run(); } catch (error) {}\n')"
+    assert_equals "an empty catch without a variable is found" "1 empty-catch" "$(print_rules src/a.ts '} catch { }\n')"
+    assert_equals "an empty catch over two lines is found" "2 empty-catch" "$(print_rules src/a.ts 'try { run();\n} catch (error) {\n}\n')"
+    assert_equals "an empty catch in C# over three lines is found" "1 empty-catch" "$(print_rules src/A.cs 'catch (Exception)\n{\n}\n')"
+    assert_equals "an empty catch with a filter is found" "1 empty-catch" "$(print_rules src/A.cs 'catch (Exception e) when (IsLate(e))\n{ }\n')"
+    assert_equals "an empty catch of a promise is found" "1 empty-catch" "$(print_rules src/a.ts 'await run().catch(() => {});\n')"
+    assert_equals "an empty catch in a test is found" "1 empty-catch" "$(print_rules tests/a.test.ts 'try { run(); } catch {}\n')"
+    assert_equals "a catch with a body is fine" "" "$(print_rules src/a.ts '} catch (error) {\n    report(error);\n}\n')"
+    assert_equals "a C# catch with a body is fine" "" "$(print_rules src/A.cs 'catch (Exception)\n{\n    throw;\n}\n')"
+    assert_equals "a catch with a reason in it is left to the reader" "" "$(print_rules src/a.ts '} catch {\n    // The file is gone already.\n}\n')"
+}
+
+test_catch_that_loses_its_body() {
+    mkdir -p "${REPOSITORY}/src"
+    printf 'try {\n} catch (error) {\n    report(error);\n}\n' > "${REPOSITORY}/src/a.ts"
+    git -C "${REPOSITORY}" add --all
+    git -C "${REPOSITORY}" commit --quiet --message "a catch with a body"
+    printf 'try {\n} catch (error) {\n}\n' > "${REPOSITORY}/src/a.ts"
+
+    assert_equals "a catch that loses its body is found" "src/a.ts:2: empty-catch" "$(print_findings | cut -d : -f 1-3)"
+}
+
+test_old_empty_catch() {
+    mkdir -p "${REPOSITORY}/src"
+    printf 'try {\n} catch {\n}\n' > "${REPOSITORY}/src/a.ts"
+    git -C "${REPOSITORY}" add --all
+    git -C "${REPOSITORY}" commit --quiet --message "an empty catch"
+    printf 'try {\n} catch {\n}\nrun();\n' > "${REPOSITORY}/src/a.ts"
+
+    assert_equals "an old empty catch beside a new line is no finding" "" "$(print_findings)"
+}
+
+test_type_name() {
+    assert_equals "a banned class name is found" "1 banned-name" "$(print_rules src/a.ts 'export class Manager {}\n')"
+    assert_equals "a banned type name is found" "1 banned-name" "$(print_rules src/a.ts 'type Data = string;\n')"
+    assert_equals "a banned C# record name is found" "1 banned-name" "$(print_rules src/A.cs 'public sealed record struct Item(int Id);\n')"
+    assert_equals "a banned interface name is found in a test" "1 banned-name" "$(print_rules tests/a.test.ts 'interface Info {\n')"
+    assert_equals "a name that only ends in a banned word is fine" "" "$(print_rules src/a.ts 'class ViewManager {}\ninterface ItemList {}\n')"
+    assert_equals "a sentence about a type is fine" "" "$(print_rules src/a.ts '// The type Data is gone.\nconst hint = "class Data";\n')"
+}
+
+test_skipped_test() {
+    assert_equals "a focused test is found" "1 skipped-test" "$(print_rules tests/a.test.ts 'it.only("adds", () => {});\n')"
+    assert_equals "a skipped group is found" "1 skipped-test" "$(print_rules src/a.spec.ts 'describe.skip("adds", () => {});\n')"
+    assert_equals "a test skipped by an option is found" "1 skipped-test" "$(print_rules tests/a.test.ts 'test("adds", { skip: true }, () => {});\n')"
+    assert_equals "a skipped xUnit test is found" "1 skipped-test" "$(print_rules Core.Tests/A.cs '[Fact(Skip = "slow")]\n')"
+    assert_equals "an ignored test is found" "1 skipped-test" "$(print_rules tests/ATests.cs '[Ignore("slow")]\n')"
+    assert_equals "code outside tests may skip" "" "$(print_rules src/a.ts 'it.skip("adds");\n')"
+    assert_equals "a function named fit is fine" "" "$(print_rules tests/a.test.ts 'const curve = fit(points);\n')"
+}
+
+test_secrets() {
+    assert_equals "a private key is found in any file" "1 secret" "$(print_rules notes.txt "-----BEGIN RSA PRIV""ATE KEY-----\n")"
+    assert_equals "a GitHub token is found" "1 secret" "$(print_rules docs/a.md "gh""p_${FAKE_LETTERS}\n")"
+    assert_equals "a fine-grained GitHub token is found" "1 secret" "$(print_rules a.json "github_""pat_${FAKE_LETTERS}\n")"
+    assert_equals "a Google key is found in a fixture" "1 secret" "$(print_rules tests/fixtures/a.json "AI""za${FAKE_LETTERS}\n")"
+    assert_equals "an AWS key is found" "1 secret" "$(print_rules a.yml "key: AK""IA${FAKE_CAPITALS}\n")"
+    assert_equals "a short text with the same start is fine" "" "$(print_rules a.yml "gh""p_short AK""IA1\n")"
+}
+
+test_secret_is_not_printed() {
+    echo "gh""p_${FAKE_LETTERS}" > "${REPOSITORY}/a.txt"
+
+    assert_equals "a finding does not print the token" "0" "$(print_findings | grep -c "${FAKE_LETTERS}")"
+}
+
+test_env_files() {
+    printf 'KEY=1\n' > "${REPOSITORY}/.env"
+    assert_equals "an .env file is found" ".env: env-file" "$(print_findings | cut -d : -f 1-2)"
+    mkdir -p "${REPOSITORY}/api"
+    touch "${REPOSITORY}/api/.env.local"
+    assert_equals "an empty .env.local in a folder is found" "api/.env.local: env-file" "$(print_findings | cut -d : -f 1-2)"
+    printf 'KEY=fake\n' > "${REPOSITORY}/.env.example"
+    assert_equals ".env.example is fine" "" "$(print_findings)"
+}
+
+test_way_out() {
+    assert_equals "a reason on the same line lets a finding through" "" \
+        "$(print_rules src/a.ts 'console.log(help); // check-ignore(debug-code): the output of the command\n')"
+    assert_equals "a reason on the line above lets a finding through" "" \
+        "$(print_rules src/a.ts '// check-ignore(debug-code): the output of the command\nconsole.log(help);\n')"
+    assert_equals "a reason inside an empty catch lets it through" "" \
+        "$(print_rules src/a.ts '} catch {\n    // check-ignore(empty-catch): the file may be gone\n}\n')"
+    assert_equals "a reason above an empty catch lets it through" "" \
+        "$(print_rules src/a.ts '// check-ignore(empty-catch): the file may be gone\ntry { run(); } catch {}\n')"
+    assert_equals "a way out without a reason does not count" "1 debug-code" "$(print_rules src/a.ts 'console.log(help); // check-ignore(debug-code):\n')"
+    assert_equals "a way out for another rule does not count" "1 debug-code" "$(print_rules src/a.ts 'console.log(help); // check-ignore(todo): the output\n')"
+    assert_equals "a way out reaches one line only" "3 debug-code" \
+        "$(print_rules src/a.ts '// check-ignore(debug-code): the output of the command\nconsole.log(help);\nconsole.log(help);\n')"
+    assert_equals "a way out at the end of a line does not reach the next one" "2 debug-code" \
+        "$(print_rules src/a.ts 'console.log(help); // check-ignore(debug-code): the output\nconsole.log(help);\n')"
+    assert_equals "a key has no way out" "1 secret" "$(print_rules a.ts "// check-ignore(secret): fake gh""p_${FAKE_LETTERS}\n")"
+}
+
+test_paths() {
+    assert_equals "a file name with a space is read" "1 debug-code" "$(print_rules 'src/a name.ts' 'debugger;\n')"
+    assert_equals "a file name with a quote is read" "1 debug-code" "$(print_rules 'src/a"name.ts' 'debugger;\n')"
+    assert_equals "a file name with an accent is read" "1 debug-code" "$(print_rules 'src/é.ts' 'debugger;\n')"
+}
+
+test_line_numbers() {
+    mkdir -p "${REPOSITORY}/src"
+    seq 40 > "${REPOSITORY}/src/lines.ts"
+    git -C "${REPOSITORY}" add --all
+    git -C "${REPOSITORY}" commit --quiet --message "forty lines"
+    { seq 10; echo "debugger;"; seq 11 30; seq 33 40; echo "debugger;"; } > "${REPOSITORY}/src/lines.ts"
+
+    assert_equals "each finding names its line in the new file" "src/lines.ts:11,src/lines.ts:40" \
+        "$(print_findings | cut -d : -f 1-2 | paste -s -d , -)"
+}
+
+test_settings_of_a_person() {
+    local settings="${WORK_DIRECTORY}/settings"
+    printf '[color]\n ui = always\n[diff]\n context = 0\n external = false\n interHunkContext = 9\n mnemonicPrefix = true\n noprefix = true\n' > "${settings}"
+
+    assert_equals "a person's own diff settings change nothing" "1 debug-code" \
+        "$(GIT_CONFIG_GLOBAL="${settings}" print_rules src/a.ts 'debugger;\n')"
+}
+
+run_tests

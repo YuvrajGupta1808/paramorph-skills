@@ -1,0 +1,263 @@
+# Reads a unified diff with three lines of context and prints "path:line: rule: what is wrong" for
+# each added line that breaks a rule. Exits with exit_refused when it printed anything.
+#
+# Usage: ACTIVE_PLANS=<one name per line> LC_ALL=C awk -v exit_refused=<code> -f check-added-lines.awk < diff
+#
+# It avoids "{36}" in patterns, because older versions of mawk, the awk of Ubuntu, do not know it.
+
+function repeat(pattern, count,    repeated) {
+    while (count-- > 0) {
+        repeated = repeated pattern
+    }
+    return repeated
+}
+
+# A comment "check-ignore(<rule>): <reason>" on the line, or alone on the line above, lets a wrong alarm through.
+function is_ignored(rule) {
+    return index(ignored_here, "(" rule ")") > 0 || index(ignored_by_line_above, "(" rule ")") > 0
+}
+
+function report_at(line_number, rule, message) {
+    printf "%s:%d: %s: %s\n", path, line_number, rule, message
+    has_findings = 1
+}
+
+function report(rule, message) {
+    if (!is_ignored(rule)) {
+        report_at(line, rule, message)
+    }
+}
+
+# Git quotes a path that holds a quote, a backslash or a control character.
+function read_path(header,    text) {
+    text = substr(header, 5)
+    sub(/\t$/, "", text)
+    if (text ~ /^"/) {
+        text = substr(text, 2, length(text) - 2)
+        gsub(/\\"/, "\"", text)
+    }
+    return substr(text, 3)
+}
+
+function classify_path(    file_name) {
+    file_name = path
+    sub(/.*\//, "", file_name)
+    is_code = tolower(file_name) ~ /\.(cjs|cs|cts|js|jsx|mjs|mts|razor|ts|tsx)$/
+    is_script = tolower(file_name) ~ /\.(awk|bash|py|sh|tf|toml|yaml|yml)$/ || file_name !~ /\./
+    is_style = tolower(file_name) ~ /\.(css|scss)$/
+    is_sql = tolower(file_name) ~ /\.sql$/
+    is_fixture = path ~ /(^|\/)fixtures?\//
+    is_test = tolower(path) ~ /(^|\/)([^\/]*\.)?(__tests__|tests?)\// || file_name ~ /\.(spec|test)\.[a-z]+$/ || file_name ~ /Tests?\.cs$/
+}
+
+# Gives the rules that a comment on this line lets through, as "(rule)", or an empty text without a reason.
+function read_ignored_rules(text,    ignored) {
+    if (!match(text, /(\/\/|\/\*|#|--)[ \t]*check-ignore\([a-z-]+\):[ \t]*[A-Za-z0-9]/)) {
+        return ""
+    }
+    ignored = substr(text, RSTART, RLENGTH)
+    sub(/^[^(]*/, "", ignored)
+    sub(/\).*/, ")", ignored)
+    return ignored
+}
+
+function check_secrets(text) {
+    # No way out here: a key that git has stored counts as leaked.
+    if (text ~ secret_pattern) {
+        report_at(line, "secret", "a key or a token, not shown here; take it out and revoke it if it is real (Dev Bible, Security)")
+    }
+}
+
+function check_todo(text,    pattern, plan) {
+    pattern = todo_pattern()
+    if (is_fixture || pattern == "" || !match(text, pattern)) {
+        return
+    }
+    plan = substr(text, RSTART + RLENGTH - 1)
+    if (plan ~ /^\((#[0-9]+|paramorph-studio\/[a-z0-9-]+)\)/) {
+        return
+    }
+    if (plan !~ /^\([a-z0-9-]+\)/) {
+        report("todo", "a TODO needs an issue or a plan, such as TODO(#42) or TODO(proof-match-score) (Dev Bible, Inline documentation)")
+        return
+    }
+    sub(/^\(/, "", plan)
+    sub(/\).*/, "", plan)
+    if (!(plan in active_plans)) {
+        report("todo", "no active plan in .plans/ is named " plan " (Dev Bible, Inline documentation)")
+    }
+}
+
+# Gives the pattern for a TODO at the start of a comment, or an empty text for a file without code.
+# The last character that it matches is the one after TODO.
+function todo_pattern() {
+    if (is_code || is_style) {
+        return "(//+|/[*]+|^[ \t]*[*])[ \t]*TODO([^A-Za-z0-9_]|$)"
+    }
+    if (is_script) {
+        return "(^|[ \t])#+[ \t]*TODO([^A-Za-z0-9_]|$)"
+    }
+    if (is_sql) {
+        return "(--|/[*]+)[ \t]*TODO([^A-Za-z0-9_]|$)"
+    }
+    return ""
+}
+
+function check_debug_code(text) {
+    if (is_test) {
+        return
+    }
+    if (text ~ /(^|[^A-Za-z0-9_$])(console\.log|Console\.WriteLine)([^A-Za-z0-9_]|$)/ || text ~ /(^|[;{})]|else)[ \t]*debugger[ \t]*(;|$)/) {
+        report("debug-code", "leftover debug output or breakpoint; use the logger or a test (Dev Bible, Debug code)")
+    }
+}
+
+function check_type_name(text) {
+    if (text ~ banned_type_pattern) {
+        report("banned-name", "the type's name does not say what it is (Dev Bible, Variables and names)")
+    }
+}
+
+function check_skipped_test(text) {
+    if (!is_test) {
+        return
+    }
+    if (text ~ /(^|[^A-Za-z0-9_.$])(describe|it|suite|test)(\.[a-z]+)*\.(only|skip|skipIf|todo)([^A-Za-z0-9_]|$)/ ||
+        text ~ /(^|[^A-Za-z0-9_.$])(fdescribe|fit|xdescribe|xit|xtest)\([ \t]*["'`]/ ||
+        text ~ /(^|[^A-Za-z0-9_.$])t\.(skip|todo)\(/ ||
+        text ~ /[{,][ \t]*(only|skip|todo):[ \t]*(true|["'`])/ ||
+        text ~ /\[(Fact|Theory)\([^)]*Skip[ \t]*=/ || text ~ /\[(Explicit|Ignore)[](]/) {
+        report("skipped-test", "a skipped or focused test; every test runs (Dev Bible, Testing)")
+    }
+}
+
+function report_empty_catch() {
+    # The line of the catch may be context, so what its own line lets through was kept from there.
+    if (is_catch_changed && index(ignored_for_catch, "(empty-catch)") == 0) {
+        report_at(catch_line, "empty-catch", "the error is dropped; handle it or return it (Dev Bible, Structure and conditional flow)")
+    }
+    is_in_catch = 0
+}
+
+function start_catch(is_added) {
+    is_in_catch = 1
+    is_catch_changed = is_added
+    catch_line = line
+    ignored_for_catch = ignored_here ignored_by_line_above
+}
+
+# Follows a catch block over the lines of a hunk. An unchanged line counts too, because taking out
+# the body empties a block without adding a line.
+function follow_catch(text, is_added,    rest) {
+    if (is_in_catch) {
+        is_catch_changed = is_catch_changed || is_added
+        continue_catch(text)
+    }
+    if (text ~ /\.catch\([ \t]*(async[ \t]*)?(\([^)]*\)|[A-Za-z_$][A-Za-z0-9_$]*)[ \t]*=>[ \t]*\{[ \t]*\}/) {
+        start_catch(is_added)
+        report_empty_catch()
+        return
+    }
+    if (!match(text, /(^|[^A-Za-z0-9_.$])catch[ \t]*(\([^)]*\))?[ \t]*(when[ \t]*\(.*\))?[ \t]*/)) {
+        return
+    }
+    rest = substr(text, RSTART + RLENGTH)
+    if (rest ~ /^\{[ \t]*\}/) {
+        start_catch(is_added)
+        report_empty_catch()
+    } else if (rest ~ /^\{?$/) {
+        start_catch(is_added)
+        has_catch_brace = rest != ""
+    }
+}
+
+function continue_catch(text) {
+    if (text ~ /^[ \t]*$/) {
+        return
+    }
+    if (!has_catch_brace && text ~ /^[ \t]*\{/) {
+        has_catch_brace = 1
+        sub(/^[ \t]*\{[ \t]*/, "", text)
+        if (text == "") {
+            return
+        }
+    }
+    if (has_catch_brace && text ~ /^[ \t]*\}/) {
+        report_empty_catch()
+        return
+    }
+    is_in_catch = 0
+}
+
+function check_added_line(text) {
+    check_secrets(text)
+    check_todo(text)
+    if (is_code && !is_fixture && !is_comment) {
+        check_debug_code(text)
+        check_skipped_test(text)
+        check_type_name(text)
+    }
+}
+
+function read_line(text, is_added) {
+    sub(/\r$/, "", text)
+    is_comment = is_code || is_style ? text ~ /^[ \t]*(\/\/|\/?\*)/ : text ~ /^[ \t]*(#|--)/
+    ignored_here = read_ignored_rules(text)
+    if (is_added) {
+        check_added_line(text)
+    }
+    if (is_comment) {
+        # A comment in a catch block gives a reason, and whether that one is good is for a reader.
+        is_in_catch = 0
+    } else if (is_code && !is_fixture) {
+        follow_catch(text, is_added)
+    }
+    ignored_by_line_above = is_comment ? ignored_here : ""
+    line++
+}
+
+BEGIN {
+    plan_count = split(ENVIRON["ACTIVE_PLANS"], plan_names, "\n")
+    for (plan_index = 1; plan_index <= plan_count; plan_index++) {
+        active_plans[plan_names[plan_index]] = 1
+    }
+
+    # The forms are those that GitHub, Google and AWS document for their keys and tokens.
+    secret_pattern = "-----BEGIN [A-Z ]*PRIVATE KEY" \
+        "|gh[oprsu]_" repeat("[A-Za-z0-9]", 36) \
+        "|github_pat_" repeat("[A-Za-z0-9_]", 22) \
+        "|AIza" repeat("[A-Za-z0-9_-]", 35) \
+        "|(^|[^A-Za-z0-9])(AKIA|ASIA)" repeat("[A-Z0-9]", 16) "([^A-Za-z0-9]|$)"
+
+    banned_type_pattern = "^[ \t]*(\\[[^]]*\\][ \t]*)*" \
+        "((abstract|const|declare|default|export|file|internal|partial|private|protected|public|readonly|ref|sealed|static|unsafe)[ \t]+)*" \
+        "(class|enum|interface|record|record[ \t]+class|record[ \t]+struct|struct|type)[ \t]+" \
+        "(Common|Data|Handler|Helper|Info|Item|Manager|Misc|Object|Processor|Shared|Temp|Util)([^A-Za-z0-9_]|$)"
+}
+
+/^diff --git / { is_in_hunk = 0; path = ""; next }
+
+!is_in_hunk && /^\+\+\+ / {
+    if ($0 != "+++ /dev/null") {
+        path = read_path($0)
+        classify_path()
+    }
+    next
+}
+
+/^@@ / {
+    split($3, new_lines, ",")
+    line = substr(new_lines[1], 2) + 0
+    is_in_hunk = 1
+    is_in_catch = 0
+    ignored_by_line_above = ""
+    next
+}
+
+!is_in_hunk || path == "" { next }
+
+/^-/ { is_catch_changed = 1; next }
+
+/^[ +]/ { read_line(substr($0, 2), /^\+/ ? 1 : 0) }
+
+END { exit has_findings ? exit_refused : 0 }
