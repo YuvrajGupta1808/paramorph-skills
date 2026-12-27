@@ -1,7 +1,7 @@
 # The skill review-plan
 
 - Issue: [paramorph-studio #52](https://github.com/YuvrajGupta1808/paramorph-studio/issues/52)
-- Status: Active
+- Status: Done
 - Started: 2026-12-27
 
 This is pull request 5 of the plan `paramorph-studio/.plans/0052-claude-skills/`. That plan holds the goal, the approach and the decisions, in `skills.md` under "`review-plan`". This file holds only what is decided while building.
@@ -17,6 +17,7 @@ This is pull request 5 of the plan `paramorph-studio/.plans/0052-claude-skills/`
 - [x] A trial on a real plan with ten planted mistakes. It found all ten
 - [x] A trial on the first version of the plan for the skills. Its correction shows 20 mistakes that a reader of the plan and the repo could see, and the trial found 16 of them
 - [x] A trial of the skill as Claude Code 2.1.358 loads it, with `/review-plan <folder>`. The session waited for the report and the repo was unchanged
+- [x] The skill `pre-commit` run on this branch, and what it found fixed
 
 ## Done when
 

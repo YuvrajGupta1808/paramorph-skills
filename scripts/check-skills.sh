@@ -4,6 +4,9 @@
 # Usage: check-skills.sh [folder with the skills]
 set -euo pipefail
 
+# shellcheck source=print-field.sh
+source "$(dirname "${BASH_SOURCE[0]}")/print-field.sh"
+
 REPOSITORY_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPOSITORY_DIRECTORY
 # The limit that the Agent Skills format sets for a description.
@@ -15,16 +18,6 @@ failure_count=0
 report() {
     echo "FAIL $1: $2" >&2
     failure_count=$((failure_count + 1))
-}
-
-# Prints the value of one field between the two "---" lines at the top of a SKILL.md.
-print_field() {
-    local skill_file="$1"
-    local field="$2"
-    awk -v prefix="${field}: " '
-        $0 == "---" { if (++marker_count == 2) exit; next }
-        marker_count == 1 && index($0, prefix) == 1 { print substr($0, length(prefix) + 1) }
-    ' "${skill_file}"
 }
 
 check_skill() {
