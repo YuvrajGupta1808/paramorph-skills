@@ -25,10 +25,12 @@ print_mark_path() {
     git rev-parse --git-path "${MARK_FILE_NAME}"
 }
 
-# Takes diff-index or diff-tree with its arguments. Unlike "git diff", these two ignore a person's
-# own diff settings, so the format is always the same.
+# Takes diff-index or diff-tree with its arguments. Unlike "git diff", these two ignore most of a
+# person's own diff settings, and the two that count are set here, so the format is always the same.
+# It shows a file also when .gitattributes hides its diff, and leaves out one that is only announced
+# with "git add --intent-to-add", because no commit holds that yet.
 print_diff() {
-    git -c core.quotePath=false "$@" --find-renames
+    git -c core.quotePath=false -c diff.suppressBlankEmpty=false "$@" --find-renames --ita-invisible-in-index --text
 }
 
 # Prints the names a TODO may give for a plan that is still active: with its number and without.

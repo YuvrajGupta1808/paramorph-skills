@@ -191,10 +191,15 @@ test_line_numbers() {
 
 test_settings_of_a_person() {
     local settings="${WORK_DIRECTORY}/settings"
-    printf '[color]\n ui = always\n[diff]\n context = 0\n external = false\n interHunkContext = 9\n mnemonicPrefix = true\n noprefix = true\n' > "${settings}"
+    printf '[color]\n ui = always\n[diff]\n context = 0\n external = false\n interHunkContext = 9\n mnemonicPrefix = true\n noprefix = true\n suppressBlankEmpty = true\n' > "${settings}"
+    mkdir -p "${REPOSITORY}/src"
+    printf 'first();\n\n' > "${REPOSITORY}/src/a.ts"
+    git -C "${REPOSITORY}" add --all
+    git -C "${REPOSITORY}" commit --quiet --message "an empty line"
 
-    assert_equals "a person's own diff settings change nothing" "1 debug-code" \
-        "$(GIT_CONFIG_GLOBAL="${settings}" GIT_EXTERNAL_DIFF=false print_rules src/a.ts 'debugger;\n')"
+    # The empty line stands unchanged above the new one, because git can print it in two ways.
+    assert_equals "a person's own diff settings change nothing" "3 debug-code" \
+        "$(GIT_CONFIG_GLOBAL="${settings}" GIT_EXTERNAL_DIFF=false print_rules src/a.ts 'first();\n\ndebugger;\n')"
 }
 
 run_tests
