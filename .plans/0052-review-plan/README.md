@@ -14,15 +14,15 @@ This is pull request 5 of the plan `paramorph-studio/.plans/0052-claude-skills/`
 ## Steps
 
 - [x] `SKILL.md`, with a test for the settings that keep the check apart from the conversation and from the files
-- [x] A trial on a real plan with planted mistakes
-- [ ] A trial on the first version of the plan for the skills, whose real mistakes are known from its correction
+- [x] A trial on a real plan with ten planted mistakes. It found all ten
+- [x] A trial on the first version of the plan for the skills. Its correction shows 20 mistakes that a reader of the plan and the repo could see, and the trial found 16 of them
 - [ ] A trial of the skill as Claude Code loads it, with `/review-plan <folder>`
 
 ## Done when
 
 - `npm run lint`, `npm test` and `npm run build` pass on macOS and in CI on Linux.
 - In a copy of the plan for the skills, with at least one planted mistake for each of the eight points, an agent that has only the skill finds every one.
-- On the first version of that plan, it finds the mistakes that a reader of the plan and the repo can see.
+- On the first version of that plan, it finds the mistakes that a reader of the plan and the repo can see. The four that it missed are named in the skill now, in general words: a "needs no change" that holds for one path only, a pull request that does several things, a pattern that knows one way of writing, and a script that has to run on two systems.
 - `/review-plan <folder>` waits for the report, and `git status` is empty afterwards.
 
 ## Decisions
