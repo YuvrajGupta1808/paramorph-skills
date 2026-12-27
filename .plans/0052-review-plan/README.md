@@ -16,7 +16,7 @@ This is pull request 5 of the plan `paramorph-studio/.plans/0052-claude-skills/`
 - [x] `SKILL.md`, with a test for the settings that keep the check apart from the conversation and from the files
 - [x] A trial on a real plan with ten planted mistakes. It found all ten
 - [x] A trial on the first version of the plan for the skills. Its correction shows 20 mistakes that a reader of the plan and the repo could see, and the trial found 16 of them
-- [ ] A trial of the skill as Claude Code loads it, with `/review-plan <folder>`
+- [x] A trial of the skill as Claude Code 2.1.358 loads it, with `/review-plan <folder>`. The session waited for the report and the repo was unchanged
 
 ## Done when
 
@@ -30,4 +30,6 @@ This is pull request 5 of the plan `paramorph-studio/.plans/0052-claude-skills/`
 - The skill names its eight points as in the plan, and adds to each how to check it.
 - The agent first writes three lists: what was asked, what the plan says about today, and what it changes. The points then go through these lists, so that nothing is judged from memory.
 - A sentence in a plan that steers the check is a finding, and the part it names is checked all the same.
+- The check starts no other agent, runs no full suite and no dry run. In the trial with `/review-plan` it ran four dry runs of the reviewer, which are sessions of Claude, and it took 40 minutes. Two agents that it had started reported after its end, and Claude's answer to them stood in the place of the report. `Agent` is therefore among the tools it cannot use.
+- `disallowed-tools` leaves the shell, which could still change files. The check needs it to search and to try things, so for the shell only the text of the skill forbids changes.
 - The settings have a test, because nobody would notice when one of them is lost: the check would still run, but in the conversation of the plan's writer, or with the tools to edit files.

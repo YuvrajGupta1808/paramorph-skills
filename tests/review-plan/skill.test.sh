@@ -23,8 +23,8 @@ test_caller_waits() {
     assert_equals "the caller waits for the report" "false" "$(print_setting background)"
 }
 
-test_no_edits() {
-    assert_equals "the check has no tool that edits a file" "Edit, NotebookEdit, Write" "$(print_setting disallowed-tools)"
+test_blocked_tools() {
+    assert_equals "the check can neither edit a file nor start an agent" "Agent, Edit, NotebookEdit, Write" "$(print_setting disallowed-tools)"
 }
 
 test_effort() {
