@@ -2,11 +2,11 @@
 # Runs every test file at the same time. Run from anywhere: bash tests/run.sh
 set -euo pipefail
 
-TESTS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-readonly TESTS_DIRECTORY
-readonly SUMMARY_PATTERN='^[0-9]+ passed, [0-9]+ failed$'
 OUTPUT_DIRECTORY="$(mktemp -d)"
 readonly OUTPUT_DIRECTORY
+readonly SUMMARY_PATTERN='^[0-9]+ passed, [0-9]+ failed$'
+TESTS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly TESTS_DIRECTORY
 trap 'rm -rf "${OUTPUT_DIRECTORY}"' EXIT
 
 main() {
@@ -28,7 +28,7 @@ main() {
             exit_code=1
         fi
     done
-    cat "${OUTPUT_DIRECTORY}"/* | awk '/^[0-9]+ passed, [0-9]+ failed$/ { passed += $1; failed += $3 } END { print passed " passed, " failed " failed" }'
+    cat "${OUTPUT_DIRECTORY}"/* | awk -v pattern="${SUMMARY_PATTERN}" '$0 ~ pattern { passed += $1; failed += $3 } END { print passed " passed, " failed " failed" }'
     return "${exit_code}"
 }
 

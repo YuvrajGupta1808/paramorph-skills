@@ -4,10 +4,10 @@
 # Usage: check-skills.sh [folder with the skills]
 set -euo pipefail
 
-REPOSITORY_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-readonly REPOSITORY_DIRECTORY
 # The limit that the Agent Skills format sets for a description.
 readonly DESCRIPTION_MAX_CHARACTERS=1024
+REPOSITORY_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+readonly REPOSITORY_DIRECTORY
 readonly SKILLS_DIRECTORY="${1:-${REPOSITORY_DIRECTORY}/skills}"
 
 failure_count=0
@@ -24,6 +24,17 @@ print_field() {
     awk -v prefix="${field}: " '
         $0 == "---" { if (++marker_count == 2) exit; next }
         marker_count == 1 && index($0, prefix) == 1 { print substr($0, length(prefix) + 1) }
+    ' "${skill_file}"
+}
+
+# Says whether a field stands between the "---" lines, also with its value on the lines below it.
+has_field() {
+    local skill_file="$1"
+    local field="$2"
+    awk -v pattern="^[ \t]*[\"']?${field}[\"']?[ \t]*:" '
+        $0 == "---" { if (++marker_count == 2) exit; next }
+        marker_count == 1 && $0 ~ pattern { is_found = 1; exit }
+        END { exit !is_found }
     ' "${skill_file}"
 }
 
@@ -44,7 +55,7 @@ check_skill() {
     if [ -z "${description}" ] || [ "${#description}" -gt "${DESCRIPTION_MAX_CHARACTERS}" ]; then
         report "${name}" "the description needs 1 to ${DESCRIPTION_MAX_CHARACTERS} characters on one line"
     fi
-    if [ -n "$(print_field "${skill_file}" allowed-tools)" ]; then
+    if has_field "${skill_file}" allowed-tools; then
         report "${name}" "a skill in a public repo grants itself no tools"
     fi
     for hook in "${directory}"/hooks/*; do
