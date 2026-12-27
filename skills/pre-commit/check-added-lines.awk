@@ -47,7 +47,7 @@ function classify_path(    file_name) {
     is_style = tolower(file_name) ~ /\.(css|scss)$/
     is_sql = tolower(file_name) ~ /\.sql$/
     is_fixture = path ~ /(^|\/)fixtures?\//
-    is_test = tolower(path) ~ /(^|\/)([^\/]*\.)?(__tests__|tests?)\// || file_name ~ /\.(spec|test)\.[a-z]+$/ || file_name ~ /Tests?\.cs$/
+    is_test = tolower(path) ~ /(^|\/)([^\/]*[._-])?(__tests__|tests?)\// || path ~ /Tests?\// || file_name ~ /\.(spec|test)\.[a-z]+$/ || file_name ~ /Tests?\.cs$/
 }
 
 # Gives the rules that a comment on this line lets through, as "(rule)", or an empty text without a reason.
@@ -107,7 +107,7 @@ function check_debug_code(text) {
     if (is_test) {
         return
     }
-    if (text ~ /(^|[^A-Za-z0-9_$])(console\.log|Console\.WriteLine)([^A-Za-z0-9_]|$)/ || text ~ /(^|[;{})]|else)[ \t]*debugger[ \t]*(;|$)/) {
+    if (text ~ /(^|[^A-Za-z0-9_$])(console\.log|Console\.WriteLine)([^A-Za-z0-9_]|$)/ || text ~ /(^|[;{})]|\*\/|else)[ \t]*debugger[ \t]*([;}\/]|$)/) {
         report("debug-code", "leftover debug output or breakpoint; use the logger or a test (Dev Bible, Debug code)")
     }
 }
@@ -125,8 +125,9 @@ function check_skipped_test(text) {
     if (text ~ /(^|[^A-Za-z0-9_.$])(describe|it|suite|test)(\.[a-z]+)*\.(only|skip|skipIf|todo)([^A-Za-z0-9_]|$)/ ||
         text ~ /(^|[^A-Za-z0-9_.$])(fdescribe|fit|xdescribe|xit|xtest)\([ \t]*["'`]/ ||
         text ~ /(^|[^A-Za-z0-9_.$])t\.(skip|todo)\(/ ||
-        text ~ /[{,][ \t]*(only|skip|todo):[ \t]*(true|["'`])/ ||
-        text ~ /\[(Fact|Theory)\([^)]*Skip[ \t]*=/ || text ~ /\[(Explicit|Ignore)[](]/) {
+        text ~ /(^|[{,])[ \t]*(only|skip|todo):[ \t]*(true|["'`])/ ||
+        text ~ /\[(Fact|Theory)\((.*,)?[ \t]*Skip[ \t]*=/ ||
+        text ~ /(^[ \t]*\[[^]]*,[ \t]*|\[)(Explicit|Ignore)[](,]/) {
         report("skipped-test", "a skipped or focused test; every test runs (Dev Bible, Testing)")
     }
 }
@@ -153,21 +154,18 @@ function follow_catch(text, is_added,    rest) {
         is_catch_changed = is_catch_changed || is_added
         continue_catch(text)
     }
-    if (text ~ /\.catch\([ \t]*(async[ \t]*)?(\([^)]*\)|[A-Za-z_$][A-Za-z0-9_$]*)[ \t]*=>[ \t]*\{[ \t]*\}/) {
-        start_catch(is_added)
-        report_empty_catch()
-        return
-    }
-    if (!match(text, /(^|[^A-Za-z0-9_.$])catch[ \t]*(\([^)]*\))?[ \t]*(when[ \t]*\(.*\))?[ \t]*/)) {
+    # First the catch of a promise, with a type or without, then the block.
+    if (!match(text, /\.catch\([ \t]*(async[ \t]*)?(\([^)]*\)([ \t]*:[^=]*)?|[A-Za-z_$][A-Za-z0-9_$]*)[ \t]*=>[ \t]*/) &&
+        !match(text, /(^|[^A-Za-z0-9_.$])catch[ \t]*(\([^)]*\))?[ \t]*(when[ \t]*\(.*\))?[ \t]*/)) {
         return
     }
     rest = substr(text, RSTART + RLENGTH)
     if (rest ~ /^\{[ \t]*\}/) {
         start_catch(is_added)
         report_empty_catch()
-    } else if (rest ~ /^\{?$/) {
+    } else if (rest ~ /^\{?[ \t]*$/) {
         start_catch(is_added)
-        has_catch_brace = rest != ""
+        has_catch_brace = rest ~ /^\{/
     }
 }
 
@@ -199,9 +197,21 @@ function check_added_line(text) {
     }
 }
 
+# Says whether a line holds a comment and nothing else.
+function is_comment_line(text) {
+    if (!is_code && !is_style) {
+        return text ~ /^[ \t]*(#|--)/
+    }
+    # In JSX a comment stands in braces.
+    if (text ~ /^[ \t]*(\/\/|\{\/\*.*\*\/\}[ \t]*$)/) {
+        return 1
+    }
+    return text ~ /^[ \t]*\/?\*/ && text !~ /\*\/[ \t]*[^ \t]/
+}
+
 function read_line(text, is_added) {
     sub(/\r$/, "", text)
-    is_comment = is_code || is_style ? text ~ /^[ \t]*(\/\/|\/?\*)/ : text ~ /^[ \t]*(#|--)/
+    is_comment = is_comment_line(text)
     ignored_here = read_ignored_rules(text)
     if (is_added) {
         check_added_line(text)
