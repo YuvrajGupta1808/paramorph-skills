@@ -16,13 +16,14 @@ This is pull request 3 of the plan `paramorph-studio/.plans/0052-claude-skills/`
 - [x] The script, with a test for each rule, each edge and each way out
 - [x] The two hooks, tested with real git in temporary repos
 - [x] `SKILL.md`
-- [ ] The trial of `SKILL.md`: a branch with one planted mistake for each of its nine points, read by an agent that has only the skill
+- [x] The trial of `SKILL.md`: a branch with one planted mistake for each of its nine points, read by an agent that has only the skill. It found all nine
 
 ## Done when
 
 - `npm run lint`, `npm test` and `npm run build` pass on macOS and in CI on Linux.
 - The script reports nothing on the 110 own commits of the nine repos so far, except the fake keys in two old tests.
 - The trial finds every planted mistake.
+- On a real branch, the skill finds what the reviewer found there. Tried on paramorph-studio #56 at 4fe94b9: it found the warning and one of the two suggestions. The other one, a consequence that the text left out, is now part of point 1.
 
 ## Decisions
 

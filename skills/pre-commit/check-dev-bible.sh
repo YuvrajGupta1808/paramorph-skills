@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks what a branch adds against the rules of the Dev Bible that a script can judge, and
-# remembers which content the skill has checked. Runs with bash 3.2 and any awk.
+# remembers which content the skill has checked. Runs with bash 3.2 and with the awk of macOS and Linux.
 #
 # Usage: check-dev-bible.sh --staged           checks what the next commit adds
 #        check-dev-bible.sh --branch [base]    checks what the branch adds since it left base (default origin/develop)
