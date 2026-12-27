@@ -40,6 +40,15 @@ test_branch_without_base() {
         "$(print_outcome run_check "$(new_repository)" --branch origin/develop)"
 }
 
+test_renamed_file() {
+    local repository
+    repository="$(new_repository)"
+    commit_unchecked "${repository}" old.ts "debugger;"
+    git -C "${repository}" mv old.ts new.ts
+
+    assert_equals "the old lines of a renamed file are not added lines" "" "$(run_check "${repository}" --staged)"
+}
+
 test_mark_with_open_changes() {
     local repository
     repository="$(new_repository)"

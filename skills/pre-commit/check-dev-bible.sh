@@ -25,9 +25,10 @@ print_mark_path() {
     git rev-parse --git-path "${MARK_FILE_NAME}"
 }
 
-# Runs one of git's diff commands so that a person's own diff settings do not change the format.
+# Takes diff-index or diff-tree with its arguments. Unlike "git diff", these two ignore a person's
+# own diff settings, so the format is always the same.
 print_diff() {
-    git -c core.quotePath=false "$@" --find-renames --no-color --no-ext-diff --no-textconv
+    git -c core.quotePath=false "$@" --find-renames
 }
 
 # Prints the names a TODO may give for a plan that is still active: with its number and without.
@@ -66,10 +67,10 @@ check_diff() {
         | ACTIVE_PLANS="${active_plans}" LC_ALL=C awk -v exit_refused="${EXIT_REFUSED}" -f "${ADDED_LINES_PROGRAM}" \
         || lines_exit_code=$?
 
-    if [ "${env_exit_code}" -eq "${EXIT_REFUSED}" ] || [ "${lines_exit_code}" -eq "${EXIT_REFUSED}" ]; then
-        return "${EXIT_REFUSED}"
+    if [ "${env_exit_code}" -ne 0 ]; then
+        return "${env_exit_code}"
     fi
-    return $((env_exit_code > lines_exit_code ? env_exit_code : lines_exit_code))
+    return "${lines_exit_code}"
 }
 
 check_staged() {
