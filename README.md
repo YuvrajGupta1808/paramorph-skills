@@ -5,6 +5,7 @@ Claude Code skills for every Paramorph repo. How they reach the other repos is i
 | Skill | What it does |
 | --- | --- |
 | [`pre-commit`](skills/pre-commit/SKILL.md) | Checks a branch against the Dev Bible before it is pushed, and marks it as checked |
+| [`review-plan`](skills/review-plan/SKILL.md) | Checks a plan before any code is written, in an agent of its own, and reports what has to change |
 
 ## The parts of `pre-commit`
 
