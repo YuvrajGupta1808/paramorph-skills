@@ -127,8 +127,10 @@ outcome_without() {
     local repository
     repository="$(new_branch)"
     stage_mistake "${repository}"
-    rm "${repository:?}/${INSTALLED_SKILL:?}/$1"
+    prepare_session
+    mv "${SESSION_HOOKS_COPY}/$1" "${WORK_DIRECTORY}/missing"
     commit_outcome "${repository}" --message x
+    mv "${WORK_DIRECTORY}/missing" "${SESSION_HOOKS_COPY}/$1"
     grep -c '^WARNING: ' "${WORK_DIRECTORY}/output"
 }
 
@@ -145,8 +147,20 @@ test_repo_without_skill() {
     git -C "${repository}" rm -r --quiet .claude
     git -C "${repository}" commit --quiet --message "no skill"
     stage_mistake "${repository}"
+    assert_equals "a branch without the skill is checked, because develop has it" "refused 1" "$(commit_outcome "${repository}" --message x)"
 
-    assert_equals "a repo without the skill is not checked" "passes" "$(commit_outcome "${repository}" --message x)"
+    git -C "${repository}" push --quiet origin HEAD:develop
+    assert_equals "a repo without the skill on develop is not checked" "passes" "$(commit_outcome "${repository}" --message x)"
+}
+
+test_repo_without_remote() {
+    local repository
+    repository="$(new_repository)"
+    stage_mistake "${repository}"
+    add_own_hook "${repository}" pre-commit 0
+
+    assert_equals "a repo without a remote is not checked" "passes" "$(commit_outcome "${repository}" --message x)"
+    assert_equals "a repo without a remote runs its own hook" "arguments: " "$(cat "${repository}.log")"
 }
 
 test_own_hook() {
@@ -163,7 +177,8 @@ test_own_hook_that_links_to_ours() {
     local repository
     repository="$(new_branch)"
     mkdir -p "${repository}/.git/hooks"
-    ln -s "../../${INSTALLED_SKILL}/hooks/pre-commit" "${repository}/.git/hooks/pre-commit"
+    prepare_session
+    ln -s "${SESSION_HOOKS_COPY}/hooks/pre-commit" "${repository}/.git/hooks/pre-commit"
 
     commit_outcome "${repository}" --quiet --allow-empty --message x > /dev/null
 

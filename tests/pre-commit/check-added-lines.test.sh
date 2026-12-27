@@ -15,8 +15,8 @@ START_COMMIT="$(git -C "${REPOSITORY}" rev-parse HEAD)"
 readonly START_COMMIT
 
 # Put together here, so that no file of this repo holds a text in the form of a key.
-readonly FAKE_LETTERS="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 readonly FAKE_CAPITALS="AAAAAAAAAAAAAAAA"
+readonly FAKE_LETTERS="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
 # Runs the script on every open change, and puts the repo back as it was at the start.
 print_findings() {
@@ -34,14 +34,48 @@ print_rules() {
     print_findings | sed -E 's/^.*:([0-9]+): ([a-z-]+): .*/\1 \2/' | paste -s -d , -
 }
 
+# Prints the rule and how many of these lines break it, each in the same new file.
+count_findings() {
+    local path="$1"
+    shift
+    mkdir -p "$(dirname "${REPOSITORY}/${path}")"
+    printf '%s\n' "$@" > "${REPOSITORY}/${path}"
+    print_findings | sed -E 's/^.*:[0-9]+: ([a-z-]+): .*/\1/' | sort | uniq -c | awk '{ print $1, $2 }' | paste -s -d , -
+}
+
+# Prints the file endings, of those given, at which this line is a finding.
+print_endings_with_finding() {
+    local line="$1"
+    local ending
+    shift
+    for ending in "$@"; do
+        echo "${line}" > "${REPOSITORY}/a.${ending}"
+    done
+    print_findings | sed -E 's/^a\.([a-z]+):.*/\1/' | paste -s -d ' ' -
+}
+
+test_file_endings() {
+    local code_endings=(cjs cs cts js jsx mjs mts razor ts tsx)
+    local script_endings=(awk bash py sh tf toml yaml yml)
+    assert_equals "every kind of code is read" "${code_endings[*]}" "$(print_endings_with_finding '{ debugger; }' "${code_endings[@]}" md)"
+    assert_equals "every kind of script is read" "${script_endings[*]}" "$(print_endings_with_finding '# TODO later' "${script_endings[@]}" md)"
+    assert_equals "every kind of style is read" "css scss" "$(print_endings_with_finding '/* TODO later */' css md scss)"
+}
+
 test_debug_code() {
     assert_equals "console.log is found" "1 debug-code" "$(print_rules src/a.ts 'console.log("x");\n')"
     assert_equals "Console.WriteLine is found" "1 debug-code" "$(print_rules src/A.cs '    System.Console.WriteLine("x");\n')"
     assert_equals "debugger is found" "1 debug-code" "$(print_rules src/a.ts 'if (isOpen) debugger;\n')"
     assert_equals "debugger without a semicolon is found" "1 debug-code" "$(print_rules src/a.js 'debugger\n')"
+    assert_equals "debugger before a closing brace is found" "1 debug-code" "$(print_rules src/a.ts 'if (isOpen) { debugger }\n')"
+    assert_equals "debugger before a comment is found" "1 debug-code" "$(print_rules src/a.ts 'debugger // look here\n')"
+    assert_equals "code after a comment on the same line is read" "1 debug-code,3 debug-code" "$(print_rules src/a.ts '/* one */ console.log("x");\n/* two\n*/ debugger;\n')"
     assert_equals "a line of a file from Windows is read" "1 debug-code" "$(print_rules src/a.ts 'debugger\r\n')"
     assert_equals "console.log in a test is fine" "" "$(print_rules tests/a.test.ts 'console.log("x");\n')"
     assert_equals "Console.WriteLine in a C# test project is fine" "" "$(print_rules Core.Tests/A.cs 'Console.WriteLine("x");\n')"
+    assert_equals "Console.WriteLine in a folder of unit tests is fine" "" "$(print_rules Core.UnitTests/A.cs 'Console.WriteLine("x");\n')"
+    assert_equals "console.log in a folder unit-tests is fine" "" "$(print_rules unit-tests/a.ts 'console.log("x");\n')"
+    assert_equals "a folder that only ends in the same letters holds no tests" "1 debug-code" "$(print_rules contest/a.ts 'console.log("x");\n')"
     assert_equals "Console.WriteLine in a C# test file is fine" "" "$(print_rules src/UploadTests.cs 'Console.WriteLine("x");\n')"
     assert_equals "a longer name is fine" "" "$(print_rules src/a.ts 'myconsole.log("x");\nconsole.logger();\n')"
     assert_equals "the word debugger in a text is fine" "" "$(print_rules src/a.ts 'const hint = "Use a debugger;";\n// a debugger;\n')"
@@ -72,6 +106,11 @@ test_empty_catch() {
     assert_equals "an empty catch in C# over three lines is found" "1 empty-catch" "$(print_rules src/A.cs 'catch (Exception)\n{\n}\n')"
     assert_equals "an empty catch with a filter is found" "1 empty-catch" "$(print_rules src/A.cs 'catch (Exception e) when (IsLate(e))\n{ }\n')"
     assert_equals "an empty catch of a promise is found" "1 empty-catch" "$(print_rules src/a.ts 'await run().catch(() => {});\n')"
+    assert_equals "an empty catch of a promise over two lines is found" "1 empty-catch" "$(print_rules src/a.ts 'run().catch(() => {\n});\n')"
+    assert_equals "an empty catch of a promise with types is found" "1 empty-catch" "$(print_rules src/a.ts 'run().catch((error: unknown): void => {});\n')"
+    assert_equals "a catch of a promise with a body is fine" "" "$(print_rules src/a.ts 'run().catch((error) => {\n    report(error);\n});\n')"
+    assert_equals "a function after the catch of a promise may be empty" "" "$(print_rules src/a.ts 'run().catch(report).then(() => {});\n')"
+    assert_equals "an empty catch with a space after its brace is found" "1 empty-catch" "$(print_rules src/a.ts '} catch { \n}\n')"
     assert_equals "an empty catch in a test is found" "1 empty-catch" "$(print_rules tests/a.test.ts 'try { run(); } catch {}\n')"
     assert_equals "a catch with a body is fine" "" "$(print_rules src/a.ts '} catch (error) {\n    report(error);\n}\n')"
     assert_equals "a C# catch with a body is fine" "" "$(print_rules src/A.cs 'catch (Exception)\n{\n    throw;\n}\n')"
@@ -103,6 +142,12 @@ test_type_name() {
     assert_equals "a banned type name is found" "1 banned-name" "$(print_rules src/a.ts 'type Data = string;\n')"
     assert_equals "a banned C# record name is found" "1 banned-name" "$(print_rules src/A.cs 'public sealed record struct Item(int Id);\n')"
     assert_equals "a banned C# class name after an attribute is found" "1 banned-name" "$(print_rules src/A.cs '[Serializable] public class Data\n')"
+    assert_equals "every banned name is found" "13 banned-name" \
+        "$(count_findings src/a.ts "class "{Common,Data,Handler,Helper,Info,Item,Manager,Misc,Object,Processor,Shared,Temp,Util})"
+    assert_equals "every kind of type is found" "8 banned-name" \
+        "$(count_findings src/A.cs {class,enum,interface,record,"record class","record struct",struct,type}" Data")"
+    assert_equals "a type is found after every modifier" "16 banned-name" \
+        "$(count_findings src/A.cs {abstract,const,declare,default,export,file,internal,partial,private,protected,public,readonly,ref,sealed,static,unsafe}" class Data")"
     assert_equals "a banned interface name is found in a test" "1 banned-name" "$(print_rules tests/a.test.ts 'interface Info {\n')"
     assert_equals "a name that only ends in a banned word is fine" "" "$(print_rules src/a.ts 'class ViewManager {}\ninterface ItemList {}\n')"
     assert_equals "a sentence about a type is fine" "" "$(print_rules src/a.ts '// The type Data is gone.\nconst hint = "class Data";\n')"
@@ -112,9 +157,20 @@ test_skipped_test() {
     assert_equals "a focused test is found" "1 skipped-test" "$(print_rules tests/a.test.ts 'it.only("adds", () => {});\n')"
     assert_equals "a skipped group is found" "1 skipped-test" "$(print_rules src/a.spec.ts 'describe.skip("adds", () => {});\n')"
     assert_equals "a test skipped by an option is found" "1 skipped-test" "$(print_rules tests/a.test.ts 'test("adds", { skip: true }, () => {});\n')"
+    assert_equals "a test skipped by an option on a line of its own is found" "2 skipped-test" "$(print_rules tests/a.test.ts 'test("adds", {\n    skip: true,\n}, () => {});\n')"
     assert_equals "a test that skips itself is found" "1 skipped-test" "$(print_rules tests/a.test.ts '    t.skip("slow");\n')"
     assert_equals "a skipped xUnit test is found" "1 skipped-test" "$(print_rules Core.Tests/A.cs '[Fact(Skip = "slow")]\n')"
+    assert_equals "a skipped xUnit test whose name holds a bracket is found" "1 skipped-test" "$(print_rules Core.Tests/A.cs '[Fact(DisplayName = "adds (slow)", Skip = "slow")]\n')"
+    assert_equals "an ignored test in a list of attributes is found" "1 skipped-test" "$(print_rules tests/ATests.cs '[Test, Ignore("slow")]\n')"
     assert_equals "an ignored test is found" "1 skipped-test" "$(print_rules tests/ATests.cs '[Ignore("slow")]\n')"
+    assert_equals "every way to focus or skip a call is found" "16 skipped-test" \
+        "$(count_findings tests/a.test.ts {describe,it,suite,test}.{only,skip,skipIf,todo}'("adds")')"
+    assert_equals "every short name for a focused or skipped test is found" "5 skipped-test" \
+        "$(count_findings tests/a.test.ts {fdescribe,fit,xdescribe,xit,xtest}'("adds")')"
+    assert_equals "every option that focuses or skips is found" "3 skipped-test" \
+        "$(count_findings tests/a.test.ts 'test("adds", { '{only,skip,todo}': true });')"
+    assert_equals "every other way to skip is found" "4 skipped-test" \
+        "$(count_findings tests/a.test.ts 't.todo("slow");' '[Theory(Skip = "slow")]' '[Explicit]' '[Ignore]')"
     assert_equals "code outside tests may skip" "" "$(print_rules src/a.ts 'it.skip("adds");\n')"
     assert_equals "a function named fit is fine" "" "$(print_rules tests/a.test.ts 'const curve = fit(points);\n')"
 }
@@ -122,9 +178,12 @@ test_skipped_test() {
 test_secrets() {
     assert_equals "a private key is found in any file" "1 secret" "$(print_rules notes.txt "-----BEGIN RSA PRIV""ATE KEY-----\n")"
     assert_equals "a GitHub token is found" "1 secret" "$(print_rules docs/a.md "gh""p_${FAKE_LETTERS}\n")"
+    assert_equals "every kind of GitHub token is found" "5 secret" "$(count_findings a.txt gh{o,p,r,s,u}"_${FAKE_LETTERS}")"
     assert_equals "a fine-grained GitHub token is found" "1 secret" "$(print_rules a.json "github_""pat_${FAKE_LETTERS}\n")"
     assert_equals "a Google key is found in a fixture" "1 secret" "$(print_rules tests/fixtures/a.json "AI""za${FAKE_LETTERS}\n")"
     assert_equals "an AWS key is found" "1 secret" "$(print_rules a.yml "key: AK""IA${FAKE_CAPITALS}\n")"
+    assert_equals "a temporary AWS key is found" "1 secret" "$(print_rules a.yml "key: AS""IA${FAKE_CAPITALS}\n")"
+    assert_equals "a GitHub token that is one letter short is fine" "" "$(print_rules a.yml "gh""p_${FAKE_LETTERS%a}\n")"
     assert_equals "a short text with the same start is fine" "" "$(print_rules a.yml "gh""p_short AK""IA1\n")"
 }
 
@@ -158,6 +217,8 @@ test_way_out() {
         "$(print_rules src/a.ts 'console.log(help); // check-ignore(debug-code): the output of the command\n')"
     assert_equals "a reason on the line above lets a finding through" "" \
         "$(print_rules src/a.ts '// check-ignore(debug-code): the output of the command\nconsole.log(help);\n')"
+    assert_equals "a reason in a JSX comment on the line above lets a finding through" "" \
+        "$(print_rules src/a.tsx '{/* check-ignore(debug-code): the output of the command */}\n{console.log(help)}\n')"
     assert_equals "a reason inside an empty catch lets it through" "" \
         "$(print_rules src/a.ts '} catch {\n    // check-ignore(empty-catch): the file may be gone\n}\n')"
     assert_equals "a reason above an empty catch lets it through" "" \
@@ -191,10 +252,15 @@ test_line_numbers() {
 
 test_settings_of_a_person() {
     local settings="${WORK_DIRECTORY}/settings"
-    printf '[color]\n ui = always\n[diff]\n context = 0\n external = false\n interHunkContext = 9\n mnemonicPrefix = true\n noprefix = true\n' > "${settings}"
+    printf '[color]\n ui = always\n[diff]\n context = 0\n external = false\n interHunkContext = 9\n mnemonicPrefix = true\n noprefix = true\n suppressBlankEmpty = true\n' > "${settings}"
+    mkdir -p "${REPOSITORY}/src"
+    printf 'first();\n\n' > "${REPOSITORY}/src/a.ts"
+    git -C "${REPOSITORY}" add --all
+    git -C "${REPOSITORY}" commit --quiet --message "an empty line"
 
-    assert_equals "a person's own diff settings change nothing" "1 debug-code" \
-        "$(GIT_CONFIG_GLOBAL="${settings}" GIT_EXTERNAL_DIFF=false print_rules src/a.ts 'debugger;\n')"
+    # The empty line stands unchanged above the new one, because git can print it in two ways.
+    assert_equals "a person's own diff settings change nothing" "3 debug-code" \
+        "$(GIT_CONFIG_GLOBAL="${settings}" GIT_EXTERNAL_DIFF=false print_rules src/a.ts 'first();\n\ndebugger;\n')"
 }
 
 run_tests

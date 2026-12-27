@@ -49,6 +49,25 @@ test_renamed_file() {
     assert_equals "the old lines of a renamed file are not added lines" "" "$(run_check "${repository}" --staged)"
 }
 
+test_attribute_that_hides_a_diff() {
+    local repository
+    repository="$(new_repository)"
+    echo "*.ts -diff" > "${repository}/.gitattributes"
+    echo "debugger;" > "${repository}/a.ts"
+    git -C "${repository}" add --all
+
+    assert_equals "a file is read also when .gitattributes hides its diff" "a.ts:1" "$(run_check "${repository}" --staged | cut -d : -f 1-2)"
+}
+
+test_file_that_is_only_announced() {
+    local repository
+    repository="$(new_repository)"
+    touch "${repository}/.env"
+    git -C "${repository}" add --intent-to-add .env
+
+    assert_equals "a file from add --intent-to-add is not part of the commit" "" "$(run_check "${repository}" --staged)"
+}
+
 test_mark_with_open_changes() {
     local repository
     repository="$(new_repository)"

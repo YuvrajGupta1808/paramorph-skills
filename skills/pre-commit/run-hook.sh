@@ -2,15 +2,26 @@
 
 HOOKS_DIRECTORY="$(cd "$(dirname "$0")" && pwd)"
 readonly HOOKS_DIRECTORY
-readonly CHECK_SCRIPT="${HOOKS_DIRECTORY}/../check-dev-bible.sh"
 # Repeats EXIT_REFUSED of the check script.
 readonly CHECK_REFUSED=3
+readonly CHECK_SCRIPT="${HOOKS_DIRECTORY}/../check-dev-bible.sh"
 readonly HOOK_REFUSED=1
+# The full name, because a local branch or a tag can also be called "origin/develop".
+readonly SKILL_ON_DEVELOP="refs/remotes/origin/develop:.claude/skills/pre-commit"
+
+# Git runs these hooks in every repo that a session touches, also in the temporary ones of a test.
+# Only a repo that has the skill on its develop is checked.
+has_skill() {
+    git rev-parse --verify --quiet "${SKILL_ON_DEVELOP}" > /dev/null
+}
 
 # Runs the check and ends the hook when it refuses. A check that breaks stops nobody, because CI and
 # the reviewer still look at the change.
 require_check() {
     local exit_code=0
+    if ! has_skill; then
+        return
+    fi
     bash "${CHECK_SCRIPT}" "$@" >&2 || exit_code=$?
     if [ "${exit_code}" -eq "${CHECK_REFUSED}" ]; then
         exit "${HOOK_REFUSED}"

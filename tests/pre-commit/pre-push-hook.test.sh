@@ -16,11 +16,12 @@ push_outcome() {
     print_outcome git_with_hooks -C "$1" push --quiet origin "${@:2}"
 }
 
-# Commits to develop as another person would, and merges that into feature/x.
+# Commits to develop on the remote as another person would, and merges that into feature/x.
 merge_develop() {
     local repository="$1"
     git -C "${repository}" switch --quiet develop
     commit_unchecked "${repository}" theirs.ts
+    git -C "${repository}" push --quiet origin develop 2> /dev/null
     git -C "${repository}" switch --quiet feature/x
     git -C "${repository}" merge --quiet --no-edit develop
 }
@@ -64,7 +65,22 @@ test_merge_of_develop() {
     merge_develop "${repository}"
     assert_equals "a merge does not hide a commit without a mark" "refused 1" "$(push_outcome "${repository}" feature/x)"
     mark_checked "${repository}"
-    assert_equals "a mark after a merge counts for the commit below it" "passes" "$(push_outcome "${repository}" feature/x)"
+    assert_equals "a mark on a merge counts for the commits below it" "passes" "$(push_outcome "${repository}" feature/x)"
+}
+
+test_merge_of_branch_that_no_remote_has() {
+    local repository
+    repository="$(new_branch)"
+    git -C "${repository}" switch --quiet --create feature/other
+    commit_unchecked "${repository}" other.ts
+    git -C "${repository}" switch --quiet feature/x
+    commit_unchecked "${repository}" a.ts
+    mark_checked "${repository}"
+    git -C "${repository}" merge --quiet --no-edit feature/other
+
+    assert_equals "a merge does not hide the unchecked commits of a branch that no remote has" "refused 1" "$(push_outcome "${repository}" feature/x)"
+    mark_checked "${repository}"
+    assert_equals "a mark on the merge covers both branches" "passes" "$(push_outcome "${repository}" feature/x)"
 }
 
 test_branch_without_own_commits() {
@@ -142,20 +158,25 @@ test_submodule() {
 test_broken_check() {
     local repository
     repository="$(new_branch)"
-    echo "not-a-command" > "${repository}/${INSTALLED_SKILL}/check-dev-bible.sh"
     commit_unchecked "${repository}" a.ts
+    prepare_session
+    mv "${SESSION_HOOKS_COPY}/check-dev-bible.sh" "${WORK_DIRECTORY}/whole"
+    echo "not-a-command" > "${SESSION_HOOKS_COPY}/check-dev-bible.sh"
 
     assert_equals "a push goes through when the check breaks" "passes" "$(push_outcome "${repository}" feature/x)"
+    mv "${WORK_DIRECTORY}/whole" "${SESSION_HOOKS_COPY}/check-dev-bible.sh"
     assert_equals "a push warns when the check breaks" "1" "$(grep -c '^WARNING: the Dev Bible check broke (exit 127)' "${WORK_DIRECTORY}/output")"
 }
 
 test_missing_shared_file() {
     local repository
     repository="$(new_branch)"
-    rm "${repository:?}/${INSTALLED_SKILL:?}/run-hook.sh"
     commit_unchecked "${repository}" a.ts
+    prepare_session
+    mv "${SESSION_HOOKS_COPY}/run-hook.sh" "${WORK_DIRECTORY}/missing"
 
     assert_equals "a push goes through when the hooks' shared file is missing" "passes" "$(push_outcome "${repository}" feature/x)"
+    mv "${WORK_DIRECTORY}/missing" "${SESSION_HOOKS_COPY}/run-hook.sh"
     assert_equals "a push warns when the hooks' shared file is missing" "1" "$(grep -c '^WARNING: ' "${WORK_DIRECTORY}/output")"
 }
 

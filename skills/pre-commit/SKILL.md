@@ -7,7 +7,7 @@ description: Checks everything a branch changes against the Paramorph Dev Bible,
 
 Read the change as a reviewer who has not seen it before. What you find here costs no review. Nine points follow, those that block pull requests most often first. The names in brackets are sections of the Dev Bible in `CLAUDE.md`.
 
-A script has already checked each commit for debug output, a `TODO` without an issue or plan, empty `catch` blocks, banned type names, skipped tests, keys and `.env` files. Do not look for these again.
+Where the git hooks are on, a script has already checked each commit. Section 4 runs it once more for the whole branch. It finds debug output, a `TODO` without an issue or plan, empty `catch` blocks, banned type names, skipped tests, keys and `.env` files, so do not look for these yourself.
 
 ## 1. Get the change
 
@@ -70,11 +70,12 @@ A fix is a change too: read your own fixes once against the nine points.
 
 ```bash
 git commit
-bash .claude/skills/pre-commit/check-dev-bible.sh --branch origin/develop
-bash .claude/skills/pre-commit/check-dev-bible.sh --mark-checked
+bash .claude/skills/pre-commit/check-dev-bible.sh --branch origin/develop \
+  && bash .claude/skills/pre-commit/check-dev-bible.sh --mark-checked
 ```
 
-- The mark is for the content of the newest commit, so commit first. A later commit needs a new check, and a merge of `develop` does not.
+- The mark is for the content of the newest commit and covers all commits below it, so commit first. A later commit needs a new check. So does a merge of a branch that was never pushed, but not a merge of `origin/develop`.
+- The script prints nothing when it finds nothing. When it finds something, no mark is set: fix that, commit and run both again.
 - After a small later commit, read that commit in full, and go through points 1, 2 and 7 for the whole branch again.
 - Mark only what you have read. Never use `--no-verify`, and never write the mark by hand.
 - When the script is wrong, put a comment on the line or alone on the line above it: `check-ignore(<rule>): <reason>`. The reviewer reads the reason. Keys and `.env` files have no such way out.
