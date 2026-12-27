@@ -82,8 +82,11 @@ test_other_commits() {
     assert_equals "a merge with a conflict is not checked" "passes" "$(outcome_after_conflict "$(new_conflict)" merge feature/other)"
     assert_equals "a cherry-pick with a conflict is not checked" "passes" "$(outcome_after_conflict "$(new_conflict)" cherry-pick feature/other)"
 
+    # The reverted commit had taken a mistake out, so the revert brings it back.
     repository="$(new_branch)"
-    commit_unchecked "${repository}" a.ts "${BAD_LINE}"
+    commit_unchecked "${repository}" old.ts "${BAD_LINE}"
+    git -C "${repository}" rm --quiet old.ts
+    commit_unchecked "${repository}" a.ts "first"
     echo "own" > "${repository}/a.ts"
     commit_unchecked "${repository}" own.ts
     assert_equals "a revert with a conflict is not checked" "passes" "$(outcome_after_conflict "${repository}" revert HEAD~1)"
@@ -162,7 +165,9 @@ test_own_hook_that_links_to_ours() {
     mkdir -p "${repository}/.git/hooks"
     ln -s "../../${INSTALLED_SKILL}/hooks/pre-commit" "${repository}/.git/hooks/pre-commit"
 
-    assert_equals "an own hook that is a link to ours does not start again" "passes" "$(commit_outcome "${repository}" --allow-empty --message x)"
+    commit_outcome "${repository}" --quiet --allow-empty --message x > /dev/null
+
+    assert_equals "an own hook that is a link to ours does not start again" "" "$(cat "${WORK_DIRECTORY}/output")"
 }
 
 run_tests

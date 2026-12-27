@@ -23,8 +23,10 @@ main() {
         wait "${process_ids[index]}" || exit_code=1
         echo "${test_files[index]#"${TESTS_DIRECTORY}/"}"
         sed 's/^/  /' "${OUTPUT_DIRECTORY}/${index}"
-        # A file that stops halfway prints no summary.
-        grep -Eq "${SUMMARY_PATTERN}" "${OUTPUT_DIRECTORY}/${index}" || exit_code=1
+        if ! grep -Eq "${SUMMARY_PATTERN}" "${OUTPUT_DIRECTORY}/${index}"; then
+            echo "  FAIL the file stopped before its end, so the total below leaves its tests out"
+            exit_code=1
+        fi
     done
     cat "${OUTPUT_DIRECTORY}"/* | awk '/^[0-9]+ passed, [0-9]+ failed$/ { passed += $1; failed += $3 } END { print passed " passed, " failed " failed" }'
     return "${exit_code}"

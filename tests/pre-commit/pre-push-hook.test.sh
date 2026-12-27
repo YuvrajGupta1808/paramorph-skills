@@ -99,6 +99,7 @@ test_deleted_branch() {
     git -C "${repository}" push --quiet origin feature/x 2> /dev/null
 
     assert_equals "a deleted branch passes" "passes" "$(push_outcome "${repository}" --delete feature/x)"
+    assert_equals "a deleted branch gives no warning" "0" "$(grep -c '^WARNING: ' "${WORK_DIRECTORY}/output")"
 }
 
 test_tag() {
@@ -114,12 +115,13 @@ test_worktree() {
     local repository
     repository="$(new_branch)"
     git -C "${repository}" worktree add --quiet -b feature/y "${repository}.worktree"
+    # The same content on both sides, so that only the place of the mark makes a difference.
     commit_unchecked "${repository}.worktree" a.ts
-    commit_unchecked "${repository}" b.ts
+    commit_unchecked "${repository}" a.ts
 
     mark_checked "${repository}.worktree"
-    assert_equals "a worktree has its own mark" "passes" "$(push_outcome "${repository}.worktree" feature/y)"
     assert_equals "the mark of a worktree does not count in the main one" "refused 1" "$(push_outcome "${repository}" feature/x)"
+    assert_equals "a worktree has its own mark" "passes" "$(push_outcome "${repository}.worktree" feature/y)"
 }
 
 test_submodule() {
@@ -145,6 +147,16 @@ test_broken_check() {
 
     assert_equals "a push goes through when the check breaks" "passes" "$(push_outcome "${repository}" feature/x)"
     assert_equals "a push warns when the check breaks" "1" "$(grep -c '^WARNING: the Dev Bible check broke (exit 127)' "${WORK_DIRECTORY}/output")"
+}
+
+test_missing_shared_file() {
+    local repository
+    repository="$(new_branch)"
+    rm "${repository:?}/${INSTALLED_SKILL:?}/run-hook.sh"
+    commit_unchecked "${repository}" a.ts
+
+    assert_equals "a push goes through when the hooks' shared file is missing" "passes" "$(push_outcome "${repository}" feature/x)"
+    assert_equals "a push warns when the hooks' shared file is missing" "1" "$(grep -c '^WARNING: ' "${WORK_DIRECTORY}/output")"
 }
 
 test_own_hook() {

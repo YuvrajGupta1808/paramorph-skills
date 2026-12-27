@@ -11,16 +11,18 @@ mkdir -p "${REPOSITORY}/.plans/archive/0003-old-plan" "${REPOSITORY}/.plans/0012
 touch "${REPOSITORY}/.plans/archive/0003-old-plan/README.md" "${REPOSITORY}/.plans/0012-proof-score/README.md" "${REPOSITORY}/.plans/upload-limit.md"
 git -C "${REPOSITORY}" add --all
 git -C "${REPOSITORY}" commit --quiet --message "plans"
+START_COMMIT="$(git -C "${REPOSITORY}" rev-parse HEAD)"
+readonly START_COMMIT
 
 # Put together here, so that no file of this repo holds a text in the form of a key.
 readonly FAKE_LETTERS="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 readonly FAKE_CAPITALS="AAAAAAAAAAAAAAAA"
 
-# Runs the script on what is staged, and takes the change back.
+# Runs the script on every open change, and puts the repo back as it was at the start.
 print_findings() {
     git -C "${REPOSITORY}" add --all --force
-    (cd "${REPOSITORY}" && bash "${INSTALLED_SKILL}/check-dev-bible.sh" --staged) || true
-    git -C "${REPOSITORY}" reset --quiet --hard
+    run_check "${REPOSITORY}" --staged || true
+    git -C "${REPOSITORY}" reset --quiet --hard "${START_COMMIT}"
 }
 
 # Prints "line rule" for each finding in a new file with this content, joined by commas.
@@ -40,8 +42,9 @@ test_debug_code() {
     assert_equals "a line of a file from Windows is read" "1 debug-code" "$(print_rules src/a.ts 'debugger\r\n')"
     assert_equals "console.log in a test is fine" "" "$(print_rules tests/a.test.ts 'console.log("x");\n')"
     assert_equals "Console.WriteLine in a C# test project is fine" "" "$(print_rules Core.Tests/A.cs 'Console.WriteLine("x");\n')"
+    assert_equals "Console.WriteLine in a C# test file is fine" "" "$(print_rules src/UploadTests.cs 'Console.WriteLine("x");\n')"
     assert_equals "a longer name is fine" "" "$(print_rules src/a.ts 'myconsole.log("x");\nconsole.logger();\n')"
-    assert_equals "the word debugger in a text is fine" "" "$(print_rules src/a.ts 'const hint = "Use a debugger.";\n// a debugger;\n')"
+    assert_equals "the word debugger in a text is fine" "" "$(print_rules src/a.ts 'const hint = "Use a debugger;";\n// a debugger;\n')"
     assert_equals "a document may name console.log" "" "$(print_rules docs/a.md 'console.log("x")\n')"
 }
 
@@ -57,6 +60,7 @@ test_todo() {
     assert_equals "a TODO with a plan's name alone is fine" "" "$(print_rules src/a.ts '// TODO(proof-score): later\n')"
     assert_equals "a TODO with a plan in paramorph-studio is fine" "" "$(print_rules src/a.ts '// TODO(paramorph-studio/any-plan): later\n')"
     assert_equals "a TODO with an archived plan is found" "1 todo" "$(print_rules src/a.ts '// TODO(old-plan): later\n')"
+    assert_equals "the archive is no plan" "1 todo" "$(print_rules src/a.ts '// TODO(archive): later\n')"
     assert_equals "a TODO inside a sentence is fine" "" "$(print_rules src/a.ts '// Reads each TODO of a file.\n// TODOS\n')"
     assert_equals "a TODO in a fixture is fine" "" "$(print_rules tests/fixtures/a.ts '// TODO: later\n')"
 }
@@ -98,6 +102,7 @@ test_type_name() {
     assert_equals "a banned class name is found" "1 banned-name" "$(print_rules src/a.ts 'export class Manager {}\n')"
     assert_equals "a banned type name is found" "1 banned-name" "$(print_rules src/a.ts 'type Data = string;\n')"
     assert_equals "a banned C# record name is found" "1 banned-name" "$(print_rules src/A.cs 'public sealed record struct Item(int Id);\n')"
+    assert_equals "a banned C# class name after an attribute is found" "1 banned-name" "$(print_rules src/A.cs '[Serializable] public class Data\n')"
     assert_equals "a banned interface name is found in a test" "1 banned-name" "$(print_rules tests/a.test.ts 'interface Info {\n')"
     assert_equals "a name that only ends in a banned word is fine" "" "$(print_rules src/a.ts 'class ViewManager {}\ninterface ItemList {}\n')"
     assert_equals "a sentence about a type is fine" "" "$(print_rules src/a.ts '// The type Data is gone.\nconst hint = "class Data";\n')"
@@ -107,6 +112,7 @@ test_skipped_test() {
     assert_equals "a focused test is found" "1 skipped-test" "$(print_rules tests/a.test.ts 'it.only("adds", () => {});\n')"
     assert_equals "a skipped group is found" "1 skipped-test" "$(print_rules src/a.spec.ts 'describe.skip("adds", () => {});\n')"
     assert_equals "a test skipped by an option is found" "1 skipped-test" "$(print_rules tests/a.test.ts 'test("adds", { skip: true }, () => {});\n')"
+    assert_equals "a test that skips itself is found" "1 skipped-test" "$(print_rules tests/a.test.ts '    t.skip("slow");\n')"
     assert_equals "a skipped xUnit test is found" "1 skipped-test" "$(print_rules Core.Tests/A.cs '[Fact(Skip = "slow")]\n')"
     assert_equals "an ignored test is found" "1 skipped-test" "$(print_rules tests/ATests.cs '[Ignore("slow")]\n')"
     assert_equals "code outside tests may skip" "" "$(print_rules src/a.ts 'it.skip("adds");\n')"
@@ -138,6 +144,15 @@ test_env_files() {
     assert_equals ".env.example is fine" "" "$(print_findings)"
 }
 
+test_deleted_env_file() {
+    printf 'KEY=1\n' > "${REPOSITORY}/.env"
+    git -C "${REPOSITORY}" add --all
+    git -C "${REPOSITORY}" commit --quiet --message "an .env file"
+    git -C "${REPOSITORY}" rm --quiet .env
+
+    assert_equals "taking an .env file out is fine" "" "$(print_findings)"
+}
+
 test_way_out() {
     assert_equals "a reason on the same line lets a finding through" "" \
         "$(print_rules src/a.ts 'console.log(help); // check-ignore(debug-code): the output of the command\n')"
@@ -159,7 +174,8 @@ test_way_out() {
 test_paths() {
     assert_equals "a file name with a space is read" "1 debug-code" "$(print_rules 'src/a name.ts' 'debugger;\n')"
     assert_equals "a file name with a quote is read" "1 debug-code" "$(print_rules 'src/a"name.ts' 'debugger;\n')"
-    assert_equals "a file name with an accent is read" "1 debug-code" "$(print_rules 'src/é.ts' 'debugger;\n')"
+    echo "debugger;" > "${REPOSITORY}/é.ts"
+    assert_equals "a file name with an accent is printed as it is" "é.ts:1" "$(print_findings | cut -d : -f 1-2)"
 }
 
 test_line_numbers() {
@@ -178,7 +194,7 @@ test_settings_of_a_person() {
     printf '[color]\n ui = always\n[diff]\n context = 0\n external = false\n interHunkContext = 9\n mnemonicPrefix = true\n noprefix = true\n' > "${settings}"
 
     assert_equals "a person's own diff settings change nothing" "1 debug-code" \
-        "$(GIT_CONFIG_GLOBAL="${settings}" print_rules src/a.ts 'debugger;\n')"
+        "$(GIT_CONFIG_GLOBAL="${settings}" GIT_EXTERNAL_DIFF=false print_rules src/a.ts 'debugger;\n')"
 }
 
 run_tests
