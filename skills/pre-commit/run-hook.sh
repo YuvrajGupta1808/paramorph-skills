@@ -2,9 +2,9 @@
 
 HOOKS_DIRECTORY="$(cd "$(dirname "$0")" && pwd)"
 readonly HOOKS_DIRECTORY
-readonly CHECK_SCRIPT="${HOOKS_DIRECTORY}/../check-dev-bible.sh"
 # Repeats EXIT_REFUSED of the check script.
 readonly CHECK_REFUSED=3
+readonly CHECK_SCRIPT="${HOOKS_DIRECTORY}/../check-dev-bible.sh"
 readonly HOOK_REFUSED=1
 
 # Runs the check and ends the hook when it refuses. A check that breaks stops nobody, because CI and

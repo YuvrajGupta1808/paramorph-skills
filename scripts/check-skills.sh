@@ -7,7 +7,7 @@ set -euo pipefail
 REPOSITORY_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPOSITORY_DIRECTORY
 # The limit that the Agent Skills format sets for a description.
-readonly DESCRIPTION_MAX_LENGTH=1024
+readonly DESCRIPTION_MAX_CHARACTERS=1024
 readonly SKILLS_DIRECTORY="${1:-${REPOSITORY_DIRECTORY}/skills}"
 
 failure_count=0
@@ -41,8 +41,8 @@ check_skill() {
         report "${name}" "the name in SKILL.md is not the name of the folder"
     fi
     description="$(print_field "${skill_file}" description)"
-    if [ -z "${description}" ] || [ "${#description}" -gt "${DESCRIPTION_MAX_LENGTH}" ]; then
-        report "${name}" "the description needs 1 to ${DESCRIPTION_MAX_LENGTH} characters on one line"
+    if [ -z "${description}" ] || [ "${#description}" -gt "${DESCRIPTION_MAX_CHARACTERS}" ]; then
+        report "${name}" "the description needs 1 to ${DESCRIPTION_MAX_CHARACTERS} characters on one line"
     fi
     if [ -n "$(print_field "${skill_file}" allowed-tools)" ]; then
         report "${name}" "a skill in a public repo grants itself no tools"

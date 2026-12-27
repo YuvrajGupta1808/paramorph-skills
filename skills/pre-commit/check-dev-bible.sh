@@ -2,10 +2,10 @@
 # Checks what a branch adds against the rules of the Dev Bible that a script can judge, and
 # remembers which content the skill has checked. Runs with bash 3.2 and with the awk of macOS and Linux.
 #
-# Usage: check-dev-bible.sh --staged           checks what the next commit adds
-#        check-dev-bible.sh --branch [base]    checks what the branch adds since it left base (default origin/develop)
-#        check-dev-bible.sh --mark-checked     marks the newest commit as checked
-#        check-dev-bible.sh --pushed           reads git's pre-push lines and refuses a commit without a mark
+# Usage: check-dev-bible.sh --branch [base]    checks what the branch adds since it left base (default origin/develop)
+#        check-dev-bible.sh --mark-checked     marks the newest commit and all below it as checked
+#        check-dev-bible.sh --pushed           reads git's pre-push lines and refuses a commit that no mark covers
+#        check-dev-bible.sh --staged           checks what the next commit adds
 #
 # It exits with 0 when all is well and with 3 when it refuses. Any other code means that it broke.
 set -euo pipefail

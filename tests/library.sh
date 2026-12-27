@@ -1,8 +1,8 @@
 # Shared by the test files, which source it: assertions, temporary repos and the summary.
 
+readonly INSTALLED_SKILL=".claude/skills/pre-commit"
 REPOSITORY_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPOSITORY_DIRECTORY
-readonly INSTALLED_SKILL=".claude/skills/pre-commit"
 WORK_DIRECTORY="$(mktemp -d)"
 readonly WORK_DIRECTORY
 trap 'rm -rf "${WORK_DIRECTORY}"' EXIT
