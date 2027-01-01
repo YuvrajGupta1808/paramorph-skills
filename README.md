@@ -1,10 +1,41 @@
 # paramorph-skills
 
-Claude Code skills for every Paramorph repo. How they reach the other repos is in the [plan for the skills](https://github.com/YuvrajGupta1808/paramorph-studio/issues/52) in paramorph-studio.
+Claude Code skills for every Paramorph repo. A skill is a folder with instructions that Claude Code, an AI coding tool, loads for one kind of task. This repo is part of [Paramorph Studio](https://github.com/YuvrajGupta1808/paramorph-studio), an open-source CAD app (a program for designing parts) for single 3D parts, and a personal project by Yuvraj Gupta.
+
+## Why it is a separate repo
+
+Every Paramorph repo needs the same skills. They are written once here, and paramorph-studio will copy them to the other repos.
+
+## Status
+
+### Works today
 
 | Skill | What it does |
 | --- | --- |
-| [`pre-commit`](skills/pre-commit/SKILL.md) | Checks a branch against the Dev Bible before it is pushed, and marks it as checked |
+| [`pre-commit`](skills/pre-commit/SKILL.md) | Checks a branch against the coding rules in `CLAUDE.md` before it is pushed, and marks it as checked |
+
+No other repo has the skill yet, and its [git hooks](#the-parts-of-pre-commit) are still off.
+
+### Planned
+
+| Skill | What it will do |
+| --- | --- |
+| `review-plan` | Check a plan before any code is written |
+| `write-plan` | Write a plan as a folder, with one file for each area that changes |
+
+The details are in the [issue for the skills](https://github.com/YuvrajGupta1808/paramorph-studio/issues/52).
+
+## Run and test
+
+The commands need Node with npm, bash, git 2.38 or newer, and awk. The repo has no dependencies to install.
+
+```bash
+npm run lint    # ShellCheck, or only bash's syntax check where ShellCheck is not installed
+npm test        # every test, with real git in temporary repos
+npm run build   # checks that each skill can be copied and loaded
+```
+
+Each skill is a folder `skills/<name>/` with a `SKILL.md` and the files it needs. The scripts run with bash 3.2, the version of macOS, and with the awk of macOS and of Linux.
 
 ## The parts of `pre-commit`
 
@@ -19,7 +50,7 @@ Claude Code skills for every Paramorph repo. How they reach the other repos is i
 | `settings.json` | What `.claude/settings.json` of each repo is to hold, so that a session runs `switch-on.sh` when it starts |
 | `switch-on.sh` | Copies the hooks from `origin/develop` and switches them on for the session |
 
-No repo has this setting yet, so the hooks are off everywhere. The setting comes with the sync, [paramorph-studio#52](https://github.com/YuvrajGupta1808/paramorph-studio/issues/52). Once a repo has it:
+No repo has this setting yet. It comes with the sync, [paramorph-studio#52](https://github.com/YuvrajGupta1808/paramorph-studio/issues/52). Once a repo has it:
 
 - Git runs a copy of the hooks, never the files of the branch that is checked out. Otherwise a branch from a fork could bring hooks of its own. The copy lies in `dev-bible-hooks` in the git directory that all worktrees share. It comes from `refs/remotes/origin/develop`, so it is as new as the last fetch before the session started.
 - `switch-on.sh` sets `core.hooksPath` for the shells of the session only. It runs at each start, also after a resume and a compaction.
@@ -32,12 +63,15 @@ No repo has this setting yet, so the hooks are off everywhere. The setting comes
 - To find what somebody changed in a merge, the script repeats it with `git merge-tree --write-tree`. That needs git 2.38 or newer. With an older git, a branch with a merge gets no mark and its push is refused as a broken check.
 - What the script cannot see: a key in a form that it does not know, one that is split or encoded, and one in the message of a tag or in the name of a branch or a tag. `SKILL.md` tells Claude to look for the first kind.
 
-## Working on a skill
+## How it fits with the other repos
 
-Each skill is a folder `skills/<name>/` with a `SKILL.md` and the files it needs. The scripts run with bash 3.2, the version of macOS, and with the awk of macOS and of Linux. The repo has no dependencies.
+- [paramorph-studio](https://github.com/YuvrajGupta1808/paramorph-studio): will link this repo and copy the skills to every other repo. Neither is done yet.
+- Every other repo: will get its copy from there. A skill is changed here, never in a copy.
 
-```bash
-npm run lint    # ShellCheck, or only bash's syntax check where ShellCheck is not installed
-npm test        # every test, with real git in temporary repos
-npm run build   # checks that each skill can be copied and loaded
-```
+The skills help to write Paramorph. They are not part of the app.
+
+The full list of repos is in [paramorph-studio](https://github.com/YuvrajGupta1808/paramorph-studio/tree/develop#repositories).
+
+## License
+
+[MIT](LICENSE)
