@@ -165,6 +165,9 @@ test_type_name() {
     assert_equals "a banned class name is found" "1 banned-name" "$(print_rules src/a.ts 'export class Manager {}\n')"
     assert_equals "a banned type name is found" "1 banned-name" "$(print_rules src/a.ts 'type Data = string;\n')"
     assert_equals "a banned type name with a parameter is found" "1 banned-name" "$(print_rules src/a.ts 'export type Item<Part> = Part[];\n')"
+    assert_equals "a banned C# delegate name is found" "1 banned-name,2 banned-name" \
+        "$(print_rules src/A.cs 'public delegate void Handler(object sender);\ndelegate Dictionary<string, int> Item<T>(T part);\n')"
+    assert_equals "a delegate with a parameter of such a type is fine" "" "$(print_rules src/A.cs 'public delegate void PartChanged(object sender, Item<int> part);\n')"
     assert_equals "a type that is only imported is fine" "" "$(print_rules src/a.ts 'import {\n    type Handler,\n    type Item\n} from "library";\n')"
     assert_equals "a banned C# record name is found" "1 banned-name" "$(print_rules src/A.cs 'public sealed record struct Item(int Id);\n')"
     assert_equals "a banned C# class name after an attribute is found" "1 banned-name" "$(print_rules src/A.cs '[Serializable] public class Data\n')"

@@ -8,6 +8,8 @@ readonly HOOKS_COPY_NAME="dev-bible-hooks"
 readonly INSTALLED_SKILL=".claude/skills/pre-commit"
 REPOSITORY_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPOSITORY_DIRECTORY
+# shellcheck disable=SC2034
+readonly UNKNOWN_COMMIT="1111111111111111111111111111111111111111"
 # Before the three below, because they need it.
 WORK_DIRECTORY="$(mktemp -d)"
 readonly WORK_DIRECTORY
@@ -74,11 +76,11 @@ commit_unchecked() {
     git -C "${repository}" commit --quiet --message "change ${path}"
 }
 
-# Deletes a file and commits that without any hook.
+# Deletes a file or a folder and commits that without any hook.
 commit_deletion() {
     local repository="$1"
     local path="$2"
-    git -C "${repository}" rm --quiet "${path}"
+    git -C "${repository}" rm -r --quiet "${path}"
     git -C "${repository}" commit --quiet --message "delete ${path}"
 }
 
@@ -102,6 +104,21 @@ create_repository_with_submodule() {
     echo "${parent}"
 }
 
+# Prints a repo whose feature/x adds a key in one commit and takes it out in the next one.
+create_branch_with_removed_key() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.txt "${FAKE_TOKEN}"
+    git -C "${repository}" rm --quiet a.txt
+    commit_unchecked "${repository}" b.ts
+    echo "${repository}"
+}
+
+# Adds the worktree <repo>.worktree with the new branch feature/y.
+add_worktree() {
+    git -C "$1" worktree add --quiet -b feature/y "$1.worktree"
+}
+
 # Marks the newest commit of a repo as checked.
 mark_checked() {
     run_check "$1" --mark-checked > /dev/null
@@ -122,6 +139,16 @@ add_own_hook() {
     mkdir -p "${repository}/.git/hooks"
     printf '#!/bin/sh\n{ echo "arguments: $*"; cat; } > "%s"\nexit %s\n' "${repository}.log" "${exit_code}" > "${repository}/.git/hooks/${name}"
     chmod +x "${repository}/.git/hooks/${name}"
+}
+
+# Prints a new repo like that of create_branch, whose own hook of this name lies in .husky, as husky sets it up.
+create_branch_with_husky_hook() {
+    local repository
+    repository="$(create_branch)"
+    add_own_hook "${repository}" "$1" "$2"
+    mv "${repository}/.git/hooks" "${repository}/.husky"
+    git -C "${repository}" config core.hooksPath .husky
+    echo "${repository}"
 }
 
 # Starts a session in a repo: runs the command of settings.json the way Claude Code does.

@@ -74,10 +74,7 @@ count_warnings_of_hooks_in() {
 
 test_repo_with_its_own_hooks_path() {
     local repository
-    repository="$(create_branch)"
-    add_own_hook "${repository}" commit-msg 0
-    mv "${repository}/.git/hooks" "${repository}/.husky"
-    git -C "${repository}" config core.hooksPath .husky
+    repository="$(create_branch_with_husky_hook commit-msg 0)"
 
     assert_equals "a start names the folder of the hooks that it hides" "1" "$(count_warnings_of_hooks_in "${repository}" .husky)"
     assert_equals "our hooks are on all the same" "$(cd "${repository}" && pwd -P)/.git/${HOOKS_COPY_NAME}/hooks" \
@@ -109,7 +106,7 @@ test_path_with_special_characters() {
 test_worktree() {
     local repository
     repository="$(create_branch)"
-    git -C "${repository}" worktree add --quiet -b feature/y "${repository}.worktree"
+    add_worktree "${repository}"
     start_session "${repository}.worktree" "${repository}.environment"
 
     assert_equals "a session in a worktree uses the copy of the repo" "${COPIED_FILES}" "$(list_copy "${repository}")"

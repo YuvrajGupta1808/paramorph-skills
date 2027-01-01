@@ -6,7 +6,6 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../library.sh"
 
 readonly NO_COMMIT="0000000000000000000000000000000000000000"
-readonly UNKNOWN_COMMIT="1111111111111111111111111111111111111111"
 
 # Pushes with the hooks and prints the outcome.
 print_push_outcome() {
@@ -97,10 +96,7 @@ test_commit_and_revert_after_mark() {
 
 test_key_under_a_mark() {
     local repository
-    repository="$(create_branch)"
-    commit_unchecked "${repository}" a.txt "${FAKE_TOKEN}"
-    git -C "${repository}" rm --quiet a.txt
-    commit_unchecked "${repository}" b.ts
+    repository="$(create_branch_with_removed_key)"
     # By hand, because the script gives such a branch no mark.
     git -C "${repository}" rev-parse HEAD > "${repository}/.git/dev-bible-checked"
 
@@ -124,7 +120,7 @@ test_commit_from_another_remote() {
 test_branch_without_the_skill() {
     local repository
     repository="$(create_branch)"
-    git -C "${repository}" rm -r --quiet .claude
+    commit_deletion "${repository}" .claude
     commit_unchecked "${repository}" a.ts
     print_push_outcome "${repository}" feature/x > /dev/null
 
@@ -273,7 +269,7 @@ test_several_branches() {
     repository="$(create_branch)"
     commit_unchecked "${repository}" a.ts
     mark_checked "${repository}"
-    git -C "${repository}" switch --quiet --create feature/y
+    git -C "${repository}" switch --quiet --create feature/y develop
     commit_unchecked "${repository}" b.ts
 
     assert_equals "one branch without a mark refuses the push" "refused 1" "$(print_push_outcome "${repository}" feature/y feature/x)"
@@ -317,7 +313,7 @@ test_annotated_tag() {
 test_worktree() {
     local repository
     repository="$(create_branch)"
-    git -C "${repository}" worktree add --quiet -b feature/y "${repository}.worktree"
+    add_worktree "${repository}"
     # The same commit on both sides, so that only the place of the mark makes a difference.
     commit_unchecked "${repository}.worktree" a.ts
     commit_unchecked "${repository}" a.ts
@@ -360,8 +356,7 @@ test_missing_parts_in_repo_without_skill() {
     local file repository
     for file in check-dev-bible.sh run-hook.sh; do
         repository="$(create_branch)"
-        git -C "${repository}" rm -r --quiet .claude
-        git -C "${repository}" commit --quiet --message "no skill"
+        commit_deletion "${repository}" .claude
         git -C "${repository}" push --quiet origin feature/x:develop 2> /dev/null
         commit_unchecked "${repository}" a.ts
         assert_equals "a repo without the skill on develop pushes freely when ${file} is missing" "passes" \

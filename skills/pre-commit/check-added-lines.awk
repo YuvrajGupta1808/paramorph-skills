@@ -268,6 +268,7 @@ BEGIN {
     banned_type_pattern = "^[ \t]*(\\[[^]]*\\][ \t]*)*" \
         "((abstract|const|declare|default|export|file|internal|partial|private|protected|public|readonly|ref|sealed|static|unsafe)[ \t]+)*" \
         "((class|enum|interface|record|record[ \t]+class|record[ \t]+struct|struct)[ \t]+" banned_name_pattern "([^A-Za-z0-9_]|$)" \
+        "|delegate[ \t]+[^(]*[ \t]" banned_name_pattern "[ \t]*[(<]" \
         "|type[ \t]+" banned_name_pattern "[ \t]*[=<])"
 
     # The keys and tokens of Anthropic and GitHub, the key IDs of AWS, the API keys of Google, and a

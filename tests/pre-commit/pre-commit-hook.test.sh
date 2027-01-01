@@ -104,7 +104,7 @@ test_rebase() {
 test_worktree() {
     local repository
     repository="$(create_branch)"
-    git -C "${repository}" worktree add --quiet -b feature/y "${repository}.worktree"
+    add_worktree "${repository}"
     stage_mistake "${repository}.worktree"
 
     assert_equals "a commit in a worktree is checked" "refused 1" "$(print_commit_outcome "${repository}.worktree" --message x)"
@@ -143,8 +143,7 @@ test_missing_shared_file() {
 test_repo_without_skill() {
     local repository
     repository="$(create_branch)"
-    git -C "${repository}" rm -r --quiet .claude
-    git -C "${repository}" commit --quiet --message "no skill"
+    commit_deletion "${repository}" .claude
     stage_mistake "${repository}"
     assert_equals "a branch without the skill is checked, because develop has it" "refused 1" "$(print_commit_outcome "${repository}" --message x)"
 
@@ -166,7 +165,7 @@ test_own_hook() {
     local repository
     repository="$(create_branch)"
     add_own_hook "${repository}" pre-commit 1
-    git -C "${repository}" worktree add --quiet -b feature/y "${repository}.worktree"
+    add_worktree "${repository}"
 
     assert_equals "the repo's own hook can refuse" "refused 1" "$(print_commit_outcome "${repository}" --allow-empty --message x)"
     assert_equals "a worktree runs the repo's own hook" "refused 1" "$(print_commit_outcome "${repository}.worktree" --allow-empty --message x)"
@@ -174,10 +173,7 @@ test_own_hook() {
 
 test_own_hook_in_another_folder() {
     local repository
-    repository="$(create_branch)"
-    add_own_hook "${repository}" pre-commit 1
-    mv "${repository}/.git/hooks" "${repository}/.husky"
-    git -C "${repository}" config core.hooksPath .husky
+    repository="$(create_branch_with_husky_hook pre-commit 1)"
     mkdir "${repository}/folder"
 
     assert_equals "the repo's own hook runs from the folder in core.hooksPath" "refused 1" "$(print_commit_outcome "${repository}/folder" --allow-empty --message x)"

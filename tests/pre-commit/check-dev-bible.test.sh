@@ -6,7 +6,6 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../library.sh"
 
 readonly EXIT_REFUSED=3
-readonly UNKNOWN_COMMIT="1111111111111111111111111111111111111111"
 
 test_branch() {
     local repository
@@ -48,16 +47,6 @@ test_line_that_a_later_commit_repairs() {
     commit_unchecked "${repository}" b.ts
 
     assert_equals "a mistake in the code that a later commit takes out is fine" "" "$(run_check "${repository}" --branch develop)"
-}
-
-# Prints a repo whose feature/x adds a key in one commit and takes it out in the next one.
-create_branch_with_removed_key() {
-    local repository
-    repository="$(create_branch)"
-    commit_unchecked "${repository}" a.txt "${FAKE_TOKEN}"
-    git -C "${repository}" rm --quiet a.txt
-    commit_unchecked "${repository}" b.ts
-    echo "${repository}"
 }
 
 test_key_that_a_later_commit_removes() {
@@ -119,7 +108,7 @@ test_commands_of_the_skill() {
     assert_equals "the commands of SKILL.md do not run the script of the branch" "refused ${EXIT_REFUSED}" "$(print_outcome run_commands_to_mark "${repository}")"
 
     repository="$(create_branch)"
-    git -C "${repository}" rm -r --quiet .claude
+    commit_deletion "${repository}" .claude
     commit_unchecked "${repository}" a.ts
     assert_equals "the commands of SKILL.md work on a branch without the skill" "passes" "$(print_outcome run_commands_to_mark "${repository}")"
 }
@@ -142,6 +131,16 @@ test_search_for_other_secrets() {
         "$(run_search "${repository}" | grep -oE '(password|secret)=not-real' | paste -s -d , -)"
     assert_equals "the search names the commit and the file of a hit" "commit $(git -C "${repository}" rev-parse --short HEAD) two files that git calls binary,diff --git a/b.txt b/b.txt,+secret=not-real" \
         "$(run_search "${repository}" | grep -E '^commit |^diff --git a/b.txt|secret=' | paste -s -d , -)"
+}
+
+test_search_for_header_that_a_later_commit_removes() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.ts 'const headers = { Authorization: "not-real" };'
+    commit_deletion "${repository}" a.ts
+    commit_unchecked "${repository}" a.sh 'send --header "Bearer not-real"'
+
+    assert_equals "the search shows a line with an Authorization header or a bearer token" "3" "$(run_search "${repository}" | grep -c 'not-real')"
 }
 
 test_search_in_merge() {
