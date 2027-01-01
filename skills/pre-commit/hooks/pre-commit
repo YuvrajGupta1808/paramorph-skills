@@ -4,7 +4,7 @@
 
 # shellcheck source=../run-hook.sh
 if ! source "$(dirname "$0")/../run-hook.sh"; then
-    echo "WARNING: the Dev Bible check is incomplete, so git goes on without it." >&2
+    echo "WARNING: the Dev Bible hooks are incomplete, so git goes on without the check and without the repo's own pre-commit hook." >&2
     exit 0
 fi
 

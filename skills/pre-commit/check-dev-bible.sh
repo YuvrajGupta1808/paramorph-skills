@@ -184,16 +184,13 @@ mark_checked() {
     echo "Marked ${commit} as checked."
 }
 
-# Prints the marked commits among those that this commit makes public. A mark is the ID of a commit,
-# which stands for its content, its message and everything below it.
+# Prints every marked commit. A mark is the ID of a commit, which stands for its content, its message
+# and everything below it.
 list_marked_commits() {
-    local commits
     local mark_path
-    commits="$(git rev-list "$1" --not "${PUBLIC_COMMITS}")" || return
     mark_path="$(print_mark_path)" || return
     if [ -f "${mark_path}" ]; then
-        awk 'is_mark { marks[$1] = 1; next } $1 in marks' \
-            is_mark=1 "${mark_path}" is_mark=0 - <<< "${commits}"
+        cat "${mark_path}"
     fi
 }
 
@@ -218,18 +215,20 @@ find_merge_with_own_changes() {
 }
 
 # Refuses a pushed branch or tag with a key, or with a commit that no mark covers. A mark covers its
-# commit and all below it. A merge that git made by itself needs no mark.
+# commit and all below it, also when the push ends below that commit. A merge of two commits that git
+# made by itself needs no mark.
 check_pushed_ref() {
     local commit="$1"
     local name="$2"
     local marked_commit marked_commits unchecked_commit unchecked_merge
     # Everything after --not is left out, also the marked commits that are added below.
-    local revisions=("${commit}" --not "${PUBLIC_COMMITS}")
+    # A mark can outlive its commit, for example after an amend, when git has cleaned up.
+    local revisions=(--ignore-missing "${commit}" --not "${PUBLIC_COMMITS}")
     # The caller handles the exit code, which turns off "set -e" in here.
     # A tag can also name a single file, in which nobody looked for a key.
     git rev-parse --verify "${commit}^{commit}" > /dev/null || return
     check_each_commit "${revisions[@]}" || return
-    marked_commits="$(list_marked_commits "${commit}")" || return
+    marked_commits="$(list_marked_commits)" || return
     for marked_commit in ${marked_commits}; do
         revisions+=("${marked_commit}")
     done
@@ -240,7 +239,7 @@ check_pushed_ref() {
     fi
     unchecked_merge="$(find_merge_with_own_changes "${revisions[@]}")" || return
     if [ -n "${unchecked_merge}" ]; then
-        echo "Not pushed: merge commit ${unchecked_merge} on ${name} is not checked, and git did not make it by itself, for example because of a conflict. ${HOW_TO_CHECK}"
+        echo "Not pushed: merge commit ${unchecked_merge} on ${name} is not checked, and it joins three or more commits or holds changes that git did not make by itself, for example after a conflict. ${HOW_TO_CHECK}"
         return "${EXIT_REFUSED}"
     fi
 }

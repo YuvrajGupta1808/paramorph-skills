@@ -44,7 +44,7 @@ The mistakes that the reviewer finds most often are found before a pull request,
 - The script reads three lines of context around each change. That finds a `catch` block that lost its body, and a way out on an unchanged line above.
 - The script reads a file also when `.gitattributes` hides its diff, because a key can stand in any file.
 - A `catch` block with a comment in it is no finding of the script. Whether the reason is good is for the skill's point 8.
-- A mark covers its commit and all commits below it, because the skill reads the whole branch.
+- A mark covers its commit and all commits below it, because the skill reads the whole branch. That holds also for a push that ends below the marked commit. At first such a push was refused.
 - A mark is the ID of a commit. At first it was the ID of its tree, so that a new message needed no new check. But then a commit and its revert after the mark had the marked tree again, and both were pushed unread.
 - The mark file keeps older marks, so that a change between two branches needs no second check.
 - `pre-push` and `--branch` look for keys and `.env` files in every single commit and its message, also under a mark. A key that a later commit takes out is still public after a push. The other rules read only the whole diff, because a mistake in the code is gone once it is repaired.

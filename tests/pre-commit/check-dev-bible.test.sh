@@ -93,17 +93,17 @@ test_new_branch_without_the_key() {
     assert_equals "a new branch without the commit gets a mark" "passes" "$(print_outcome run_check "${repository}" --mark-checked)"
 }
 
-# Prints the commands with which SKILL.md checks and marks a branch.
-print_commands_to_mark() {
-    awk '
+# Prints the block of commands in SKILL.md that holds this text.
+print_commands_with() {
+    awk -v text="$1" '
         $0 == "```bash" { block = ""; is_in_block = 1; next }
-        $0 == "```" { if (block ~ /--mark-checked/) { printf "%s", block } is_in_block = 0; next }
+        $0 == "```" { if (index(block, text)) { printf "%s", block } is_in_block = 0; next }
         is_in_block { block = block $0 "\n" }
     ' "${REPOSITORY_DIRECTORY}/skills/pre-commit/SKILL.md"
 }
 
 run_commands_to_mark() {
-    (cd "$1" && TMPDIR="${WORK_DIRECTORY}" bash -c "$(print_commands_to_mark)")
+    (cd "$1" && TMPDIR="${WORK_DIRECTORY}" bash -c "$(print_commands_with --mark-checked)")
 }
 
 test_commands_of_the_skill() {
@@ -122,6 +122,19 @@ test_commands_of_the_skill() {
     git -C "${repository}" rm -r --quiet .claude
     commit_unchecked "${repository}" a.ts
     assert_equals "the commands of SKILL.md work on a branch without the skill" "passes" "$(print_outcome run_commands_to_mark "${repository}")"
+}
+
+test_search_for_other_secrets() {
+    local repository
+    repository="$(create_branch)"
+    iconv -f UTF-8 -t UTF-16LE <<< "password=not-real" > "${repository}/a.txt"
+    echo "secret=not-real" > "${repository}/b.txt"
+    echo "b.txt -diff" > "${repository}/.gitattributes"
+    git -C "${repository}" add --all
+    git -C "${repository}" commit --quiet --message "two files that git calls binary"
+
+    assert_equals "the search of SKILL.md reads files that git calls binary" "password=not-real,secret=not-real" \
+        "$(cd "${repository}" && bash -c "$(print_commands_with 'git log --patch')" 2> /dev/null | grep -oE '(password|secret)=not-real' | paste -s -d , -)"
 }
 
 test_env_file_that_a_later_commit_removes() {
@@ -235,6 +248,25 @@ test_mark_with_untracked_file() {
     touch "${repository}/notes.txt"
 
     assert_equals "a file outside git does not stop the mark" "passes" "$(print_outcome run_check "${repository}" --mark-checked)"
+}
+
+test_mark_with_submodule_at_another_commit() {
+    local repository
+    repository="$(create_repository_with_submodule)"
+    commit_unchecked "${repository}/child" a.ts
+
+    assert_equals "a submodule at another commit does not stop the mark" "passes" "$(print_outcome run_check "${repository}" --mark-checked)"
+}
+
+test_key_in_commit_without_parent() {
+    local repository
+    repository="$(create_branch)"
+    cp -R "${repository}/.claude" "${repository}.claude"
+    git -C "${repository}" switch --quiet --orphan feature/orphan
+    mv "${repository}.claude" "${repository}/.claude"
+    commit_unchecked "${repository}" a.txt "${FAKE_TOKEN}"
+
+    assert_equals "a key in a commit without a parent is refused" "refused ${EXIT_REFUSED}" "$(print_outcome run_check "${repository}" --mark-checked)"
 }
 
 test_mark_is_not_committed() {

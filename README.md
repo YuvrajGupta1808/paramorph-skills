@@ -14,7 +14,7 @@ Claude Code skills for every Paramorph repo. How they reach the other repos is i
 | `check-added-lines.awk` | Finds what a script can judge in the lines that a change adds, and keys in the message of a commit |
 | `check-dev-bible.sh` | Runs that on a commit or a branch, looks for keys and `.env` files in every single commit, and keeps the marks |
 | `hooks/pre-commit` | Git hook: refuses a commit with such a finding. It leaves out a merge, a cherry-pick and a revert |
-| `hooks/pre-push` | Git hook: refuses a push of any branch or tag that makes a key or an `.env` file public, or a commit that no mark covers. A merge needs a mark of its own only when git did not make it by itself, as after a conflict |
+| `hooks/pre-push` | Git hook: refuses a push of any branch or tag that makes a key or an `.env` file public, or a commit that no mark covers. A merge needs a mark of its own only when git did not make it by itself, as after a conflict, or when it joins three or more commits |
 | `run-hook.sh` | What the two hooks share |
 | `settings.json` | What `.claude/settings.json` of each repo is to hold, so that a session runs `switch-on.sh` when it starts |
 | `switch-on.sh` | Copies the hooks from `origin/develop` and switches them on for the session |
@@ -27,10 +27,10 @@ No repo has this setting yet, so the hooks are off everywhere. The setting comes
 - The setting counts in every repo that the session touches. The hooks check only one whose own `origin/develop` has `.claude/skills/pre-commit`, so not the temporary repo of a test. Each hook ends by running the repo's own hook of the same name, from `.git/hooks` or from the folder that the repo has set with `core.hooksPath`. Git runs no other hook of the repo while the setting is on.
 - A repo that sets `core.hooksPath` itself, as husky does, so loses its hooks of any other name, such as `commit-msg`. `switch-on.sh` prints one line `WARNING` that names their folder, but only for the repo in which the session starts. When that folder lies in the work tree, its hooks come from the branch that is checked out, as they do without this skill.
 - What stays open: Claude Code reads `.claude/settings.json` from the branch that is checked out, also in a session that already runs. A foreign branch can run code through its own settings there, and this skill cannot prevent that. Claude Code reads `SKILL.md` from that branch too, so a foreign branch can change what Claude looks for. The push is checked all the same, because the hooks take their script from `origin/develop`.
-- A mark is the ID of a commit. It covers that commit and all below it, so an amend or a rebase needs a new check. Commits that `origin` has are public already and need none. A commit that only another remote has does. The marks stand in `dev-bible-checked` in the git directory, one file for each worktree and submodule, so they are never committed.
+- A mark is the ID of a commit. It covers that commit and all below it, also when a push ends below it, so an amend or a rebase needs a new check. Commits that `origin` has are public already and need none. A commit that only another remote has does. The marks stand in `dev-bible-checked` in the git directory, one file for each worktree and submodule, so they are never committed.
 - When the check itself breaks, a commit goes on with one line `WARNING`, because it stays on the computer. A push is refused, because a key that is pushed to a public repo has leaked. The owner can push from a terminal of their own, where the hooks are off.
 - To find what somebody changed in a merge, the script repeats it with `git merge-tree --write-tree`. That needs git 2.38 or newer. With an older git, a branch with a merge gets no mark and its push is refused as a broken check.
-- What the script cannot see: a key in a form that it does not know, one that is split or encoded, and one in the message of a tag. `SKILL.md` tells Claude to look for the first kind.
+- What the script cannot see: a key in a form that it does not know, one that is split or encoded, and one in the message of a tag or in the name of a branch or a tag. `SKILL.md` tells Claude to look for the first kind.
 
 ## Working on a skill
 

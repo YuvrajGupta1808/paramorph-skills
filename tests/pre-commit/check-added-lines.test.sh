@@ -188,11 +188,17 @@ test_secrets() {
     assert_equals "a GitHub token is found" "1 secret" "$(print_rules docs/a.md "${FAKE_TOKEN}\n")"
     assert_equals "an Anthropic key is found" "1 secret" "$(print_rules a.txt "sk-""ant-api03-${FAKE_LETTERS:0:32}\n")"
     assert_equals "an Anthropic key that is one letter short is fine" "" "$(print_rules a.txt "sk-""ant-api03-${FAKE_LETTERS:0:31}\n")"
+    assert_equals "an Anthropic key of real length is found" "1 secret" "$(print_rules a.txt "sk-""ant-api03-${FAKE_LETTERS}${FAKE_LETTERS}\n")"
     assert_equals "every kind of GitHub token is found" "5 secret" "$(count_findings a.txt gh{o,p,r,s,u}"_${FAKE_LETTERS}")"
-    assert_equals "a fine-grained GitHub token is found" "1 secret" "$(print_rules a.json "github_""pat_${FAKE_LETTERS}\n")"
-    assert_equals "a Google key is found in a fixture" "1 secret" "$(print_rules tests/fixtures/a.json "AI""za${FAKE_LETTERS}\n")"
+    assert_equals "a fine-grained GitHub token is found" "1 secret" "$(print_rules a.json "github_""pat_${FAKE_LETTERS:0:22}\n")"
+    assert_equals "a fine-grained GitHub token that is one letter short is fine" "" "$(print_rules a.json "github_""pat_${FAKE_LETTERS:0:21}\n")"
+    assert_equals "a token of a GitHub App with its number and dots is found" "1 secret" "$(print_rules a.txt "gh""s_12345_${FAKE_LETTERS:0:10}.${FAKE_LETTERS:0:10}.${FAKE_LETTERS:0:8}\n")"
+    assert_equals "such a token that is one letter short is fine" "" "$(print_rules a.txt "gh""s_12345_${FAKE_LETTERS:0:10}.${FAKE_LETTERS:0:10}.${FAKE_LETTERS:0:7}\n")"
+    assert_equals "a Google key is found in a fixture" "1 secret" "$(print_rules tests/fixtures/a.json "AI""za${FAKE_LETTERS:0:35}\n")"
+    assert_equals "a Google key that is one letter short is fine" "" "$(print_rules a.json "AI""za${FAKE_LETTERS:0:34}\n")"
     assert_equals "an AWS key is found" "1 secret" "$(print_rules a.yml "key: AK""IA${FAKE_CAPITALS}\n")"
     assert_equals "a temporary AWS key is found" "1 secret" "$(print_rules a.yml "key: AS""IA${FAKE_CAPITALS}\n")"
+    assert_equals "an AWS key that is one letter short or long is fine" "" "$(print_rules a.yml "key: AK""IA${FAKE_CAPITALS%A}\nkey: AK""IA${FAKE_CAPITALS}A\n")"
     assert_equals "a GitHub token that is one letter short is fine" "" "$(print_rules a.yml "${FAKE_TOKEN%a}\n")"
     assert_equals "a short text with the same start is fine" "" "$(print_rules a.yml "gh""p_short AK""IA1\n")"
 }
@@ -221,6 +227,18 @@ test_deleted_file_with_secret_in_its_name() {
     git -C "${REPOSITORY}" rm --quiet "${FAKE_TOKEN}.txt"
 
     assert_equals "taking out a file with a key in its name is fine" "" "$(print_findings)"
+}
+
+# The length of a real key, which is longer than the least that the script looks for.
+test_long_secret_is_not_printed() {
+    local findings key
+    for key in "AI""za${FAKE_LETTERS}" "gh""p_${FAKE_LETTERS}" "gh""s_12345_${FAKE_LETTERS}.${FAKE_LETTERS}" "github_""pat_${FAKE_LETTERS}" "sk-""ant-api03-${FAKE_LETTERS}"; do
+        echo "debugger;" > "${REPOSITORY}/${key}${FAKE_LETTERS}LASTLETTERS.ts"
+    done
+    findings="$(print_findings)"
+
+    assert_equals "each file has a finding for its name and one for its line" "10" "$(grep -c '' <<< "${findings}")"
+    assert_equals "no finding prints the end of a long key" "0" "$(grep -c "LASTLETTERS" <<< "${findings}")"
 }
 
 test_secret_is_not_printed() {
@@ -260,6 +278,10 @@ test_way_out() {
         "$(print_rules src/a.ts '// check-ignore(debug-code): the output of the command\nconsole.log(help);\n')"
     assert_equals "a reason in a JSX comment on the line above lets a finding through" "" \
         "$(print_rules src/a.tsx '{/* check-ignore(debug-code): the output of the command */}\n{console.log(help)}\n')"
+    assert_equals "a reason in a comment of a script lets a finding through" "" \
+        "$(print_rules scripts/a.sh '# check-ignore(todo): the name of a list\n# TODO later\n')"
+    assert_equals "a reason in a comment of SQL lets a finding through" "" \
+        "$(print_rules migrations/1.sql '-- check-ignore(todo): the name of a list\n-- TODO later\n')"
     assert_equals "a reason inside an empty catch lets it through" "" \
         "$(print_rules src/a.ts '} catch {\n    // check-ignore(empty-catch): the file may be gone\n}\n')"
     assert_equals "a reason above an empty catch lets it through" "" \

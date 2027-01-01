@@ -41,6 +41,11 @@ has_several_lines() {
     ' "${skill_file}"
 }
 
+# Says whether a description without quotes holds what YAML does not read as text: a colon or a comment.
+is_broken_yaml_text() {
+    [[ "$1" != [\"\']* && ("$1" == *": "* || "$1" == *: || "$1" == *" #"*) ]]
+}
+
 # Says whether a field stands between the "---" lines, also with its value on the lines below it.
 has_field() {
     local skill_file="$1"
@@ -68,6 +73,9 @@ check_skill() {
     description="$(print_field "${skill_file}" description)"
     if [ -z "${description}" ] || [ "${#description}" -gt "${DESCRIPTION_MAX_CHARACTERS}" ] || has_several_lines "${skill_file}" description; then
         report "${name}" "the description needs 1 to ${DESCRIPTION_MAX_CHARACTERS} characters on one line"
+    fi
+    if is_broken_yaml_text "${description}"; then
+        report "${name}" "the description needs quotes, because it holds ': ' or ' #' or ends with ':'"
     fi
     if has_field "${skill_file}" allowed-tools; then
         report "${name}" "a skill in a public repo grants itself no tools"

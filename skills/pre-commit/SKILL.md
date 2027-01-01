@@ -24,10 +24,10 @@ git fetch origin
 git status --short
 git log --format='%h %B' refs/remotes/origin/develop..HEAD
 git diff "$(git merge-base refs/remotes/origin/develop HEAD)"
-git log --patch -c --format='%h %B' refs/remotes/origin/develop..HEAD | grep -niE 'connection|credential|key|pass|pwd|secret|token|://[^/ ]*@'
+git log --patch --text -c --format='%h %B' refs/remotes/origin/develop..HEAD | LC_ALL=C tr -d '\000' | LC_ALL=C grep -aniE 'connection|credential|key|pass|pwd|secret|token|://[^/ ]*@'
 ```
 
-The last command shows lines of every single commit that may hold a secret. The diff holds commits and open changes, but no new file that git does not know yet: `git add` those first. Read all of it. Open a whole file only when a point below needs it.
+The last command shows lines of every single commit that may hold a secret, also from files that git calls binary, such as a text in UTF-16. The diff holds commits and open changes, but no new file that git does not know yet: `git add` those first. Read all of it. Open a whole file only when a point below needs it.
 
 ## 2. Go through the nine points
 
@@ -103,7 +103,7 @@ script="${copy}/.claude/skills/pre-commit/check-dev-bible.sh"
 bash "${script}" --branch refs/remotes/origin/develop && bash "${script}" --mark-checked
 ```
 
-- The mark is for the newest commit and covers all commits below it, so commit first. A later commit needs a new check, and so does an amend or a rebase, also when only a message changes. So does a merge of a branch that was never pushed, and a merge in which you settled a conflict or changed a line. A merge of `origin/develop` that git makes by itself needs none.
+- The mark is for the newest commit and covers all commits below it, so commit first. A later commit needs a new check, and so does an amend or a rebase, also when only a message changes. So does a merge of a branch that was never pushed, a merge in which you settled a conflict or changed a line, and a merge of three or more commits at once. A merge of `origin/develop` that git makes by itself needs none.
 - All is well only when the last line is `Marked <ID> as checked.` Without that line no mark is set, also when nothing else is printed. When the script names a finding, fix that, commit and run it again. A finding that starts with `commit <ID>` is a key or an `.env` file, and section 3 says how it goes away.
 - After a small later commit, read that commit in full, and go through points 1, 2 and 7 for the whole branch again.
 - Mark only what you have read. Never use `--no-verify`, and never write the mark by hand.

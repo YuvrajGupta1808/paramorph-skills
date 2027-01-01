@@ -134,6 +134,12 @@ test_missing_parts() {
     done
 }
 
+test_missing_shared_file() {
+    print_outcome_without run-hook.sh > /dev/null
+
+    assert_equals "the warning says that the repo's own hook is left out" "1" "$(grep -c "^WARNING: .* without the repo's own pre-commit hook" "${WORK_DIRECTORY}/output")"
+}
+
 test_repo_without_skill() {
     local repository
     repository="$(create_branch)"

@@ -6,6 +6,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../library.sh"
 
 readonly NO_COMMIT="0000000000000000000000000000000000000000"
+readonly UNKNOWN_COMMIT="1111111111111111111111111111111111111111"
 
 # Pushes with the hooks and prints the outcome.
 print_push_outcome() {
@@ -31,6 +32,41 @@ test_several_commits() {
     assert_equals "one mark is enough for several commits" "passes" "$(print_push_outcome "${repository}" feature/x)"
     commit_unchecked "${repository}" c.ts
     assert_equals "a commit after the mark is refused" "refused 1" "$(print_push_outcome "${repository}" feature/x)"
+}
+
+test_push_below_a_mark() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.ts
+    commit_unchecked "${repository}" b.ts
+    mark_checked "${repository}"
+
+    assert_equals "a mark covers a push that ends below it" "passes" "$(print_push_outcome "${repository}" HEAD~1:refs/heads/feature/x)"
+}
+
+test_mark_of_commit_that_is_gone() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.ts
+    mark_checked "${repository}"
+    echo "${UNKNOWN_COMMIT}" >> "${repository}/.git/dev-bible-checked"
+
+    assert_equals "a mark of a commit that git has cleaned up stops no push" "passes" "$(print_push_outcome "${repository}" feature/x)"
+}
+
+test_merge_of_unrelated_history() {
+    local repository
+    repository="$(create_branch)"
+    git -C "${repository}" switch --quiet --orphan feature/orphan
+    commit_unchecked "${repository}" orphan.ts
+    # By hand, because this branch does not hold the script.
+    git -C "${repository}" rev-parse HEAD > "${repository}/.git/dev-bible-checked"
+    git -C "${repository}" switch --quiet feature/x
+    commit_unchecked "${repository}" a.ts
+    mark_checked "${repository}"
+    git -C "${repository}" merge --quiet --no-edit --allow-unrelated-histories feature/orphan
+
+    assert_equals "a clean merge of an unrelated history needs no new check" "passes" "$(print_push_outcome "${repository}" feature/x)"
 }
 
 test_amend() {
@@ -204,7 +240,7 @@ test_merge_of_three_commits() {
     git -C "${repository}" merge --quiet --no-edit feature/one feature/two > /dev/null
 
     assert_equals "a merge of three commits needs a new check" "refused 1" "$(print_push_outcome "${repository}" feature/x)"
-    assert_equals "the refusal of a merge of three commits names the merge" "1" "$(grep -c '^Not pushed: merge commit ' "${WORK_DIRECTORY}/output")"
+    assert_equals "the refusal of a merge of three commits names the reason" "1" "$(grep -c '^Not pushed: merge commit .* joins three or more commits' "${WORK_DIRECTORY}/output")"
 }
 
 test_merge_that_git_cannot_show() {

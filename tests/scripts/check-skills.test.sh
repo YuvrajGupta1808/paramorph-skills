@@ -44,7 +44,11 @@ test_check_skills() {
     assert_equals "a skill that grants itself tools is refused" "refused 1" "$(print_outcome_with_fields 'name: sample\ndescription: A sample.\nallowed-tools: Bash')"
     assert_equals "a skill that grants itself a list of tools is refused" "refused 1" \
         "$(print_outcome_with_fields 'name: sample\ndescription: A sample.\nallowed-tools:\n  - Bash')"
-    assert_equals "a description may name the field" "passes" "$(print_outcome_with_fields 'name: sample\ndescription: Explains allowed-tools: Bash')"
+    assert_equals "a description may name the field" "passes" "$(print_outcome_with_fields 'name: sample\ndescription: "Explains allowed-tools: Bash"')"
+    assert_equals "a colon in a description without quotes is refused" "refused 1" "$(print_outcome_with_fields 'name: sample\ndescription: Explains: a sample.')"
+    assert_equals "a colon at the end of a description without quotes is refused" "refused 1" "$(print_outcome_with_fields 'name: sample\ndescription: Explains:')"
+    assert_equals "a comment in a description without quotes is refused" "refused 1" "$(print_outcome_with_fields 'name: sample\ndescription: Explains #1.')"
+    assert_equals "a colon inside a word of a description passes" "passes" "$(print_outcome_with_fields 'name: sample\ndescription: Explains a:b.')"
 
     directory="$(create_skills_directory)"
     chmod -x "${directory}/sample/hooks/pre-commit"

@@ -249,11 +249,15 @@ BEGIN {
 
     # The keys and tokens of Anthropic and GitHub, the key IDs of AWS, the API keys of Google, and a
     # private key. SKILL.md tells Claude to look for every other secret, so it names the same ones.
-    secret_pattern = "sk-ant-[a-z]+[0-9]+-" repeat("[A-Za-z0-9_-]", 32) \
+    # Each pattern takes the rest of a longer key too, because a finding hides only what it matches.
+    # A token of a GitHub App (ghs_) can hold dots and underscores, in the form ghs_APPID_JWT that GitHub
+    # announced on 2026-04-24. The pattern for it is the one that GitHub recommends.
+    secret_pattern = "sk-ant-[a-z]+[0-9]+-" repeat("[A-Za-z0-9_-]", 32) "[A-Za-z0-9_-]*" \
         "|(^|[^A-Za-z0-9])(AKIA|ASIA)" repeat("[A-Z0-9]", 16) "([^A-Za-z0-9]|$)" \
-        "|gh[oprsu]_" repeat("[A-Za-z0-9]", 36) \
-        "|github_pat_" repeat("[A-Za-z0-9_]", 22) \
-        "|AIza" repeat("[A-Za-z0-9_-]", 35) \
+        "|gh[opru]_" repeat("[A-Za-z0-9]", 36) "[A-Za-z0-9]*" \
+        "|ghs_" repeat("[A-Za-z0-9._-]", 36) "[A-Za-z0-9._-]*" \
+        "|github_pat_" repeat("[A-Za-z0-9_]", 22) "[A-Za-z0-9_]*" \
+        "|AIza" repeat("[A-Za-z0-9_-]", 35) "[A-Za-z0-9_-]*" \
         "|-----BEGIN [A-Z ]*PRIVATE KEY"
 
     if (checks == "message") {
