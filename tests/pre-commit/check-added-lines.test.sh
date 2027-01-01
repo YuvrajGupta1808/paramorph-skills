@@ -19,7 +19,7 @@ readonly START_COMMIT
 # Runs the script on every open change, and puts the repo back as it was at the start.
 print_findings() {
     git -C "${REPOSITORY}" add --all --force
-    run_check "${REPOSITORY}" --staged || true
+    print_findings_of "${REPOSITORY}" --staged
     git -C "${REPOSITORY}" reset --quiet --hard "${START_COMMIT}"
 }
 
@@ -50,6 +50,12 @@ print_endings_with_finding() {
         echo "${line}" > "${REPOSITORY}/a.${ending}"
     done
     print_findings | sed -E 's/^a\.([a-z]+):.*/\1/' | paste -s -d ' ' -
+}
+
+test_check_that_breaks() {
+    rm "${REPOSITORY:?}/${INSTALLED_SKILL:?}/check-added-lines.awk"
+
+    assert_equals "a check that breaks does not look like one without findings" "broke with 2" "$(print_findings 2> /dev/null)"
 }
 
 test_file_endings() {

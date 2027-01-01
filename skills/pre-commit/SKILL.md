@@ -108,7 +108,7 @@ script="${copy}/.claude/skills/pre-commit/check-dev-bible.sh"
 bash "${script}" --branch refs/remotes/origin/develop && bash "${script}" --mark-checked
 ```
 
-- The mark is for the newest commit and covers all commits below it, so commit first. A later commit needs a new check, and so does an amend or a rebase, also when only a message changes. So does a merge of a branch that was never pushed, a merge in which you settled a conflict or changed a line, and a merge of three or more commits at once. A merge of `origin/develop` that git makes by itself needs none.
+- The mark is for the newest commit and covers all commits below it, so commit first. It counts only in the worktree or submodule in which it was set, so push from there. A later commit needs a new check, and so does an amend or a rebase, also when only a message changes. So does a merge of a branch that was never pushed, a merge in which you settled a conflict or changed a line, and a merge of three or more commits at once. A merge of `origin/develop` that git makes by itself needs none.
 - All is well only when the last line is `Marked <ID> as checked.` Without that line no mark is set, also when nothing else is printed. When the script names a finding, fix that, commit and run it again. A finding that starts with `commit <ID>` is a key or an `.env` file, and section 3 says how it goes away.
 - After a small later commit, read that commit in full, and go through points 1, 2 and 7 for the whole branch again.
 - Mark only what you have read. Never use `--no-verify`, and never write the mark by hand.

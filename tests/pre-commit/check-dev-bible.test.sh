@@ -5,8 +5,6 @@ set -euo pipefail
 # shellcheck source=../library.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../library.sh"
 
-readonly EXIT_REFUSED=3
-
 test_branch() {
     local repository
     repository="$(create_repository)"
@@ -30,7 +28,7 @@ test_branch_behind_its_base() {
     commit_deletion "${repository}" old.ts
     git -C "${repository}" switch --quiet feature/x
 
-    assert_equals "what develop changed since then is not the branch's change" "" "$(run_check "${repository}" --branch develop)"
+    assert_equals "what develop changed since then is not the branch's change" "" "$(print_findings_of "${repository}" --branch develop)"
 }
 
 test_branch_without_base() {
@@ -46,7 +44,7 @@ test_line_that_a_later_commit_repairs() {
     git -C "${repository}" rm --quiet a.ts
     commit_unchecked "${repository}" b.ts
 
-    assert_equals "a mistake in the code that a later commit takes out is fine" "" "$(run_check "${repository}" --branch develop)"
+    assert_equals "a mistake in the code that a later commit takes out is fine" "" "$(print_findings_of "${repository}" --branch develop)"
 }
 
 test_key_that_a_later_commit_removes() {
@@ -172,29 +170,6 @@ test_key_in_message() {
         "$(run_check "${repository}" --branch develop | head -n 1 | cut -d : -f 1-4)"
 }
 
-# Merges these branches into feature/x and adds a line to a file in the merge commit itself.
-merge_with_line() {
-    local repository="$1"
-    local path="$2"
-    local line="$3"
-    shift 3
-    git -C "${repository}" merge --quiet --no-commit --no-ff "$@" > /dev/null 2>&1
-    commit_unchecked "${repository}" "${path}" "${line}"
-}
-
-# Prints a repo whose feature/x and whose branches feature/one and feature/two each have a commit.
-create_three_branches() {
-    local name repository
-    repository="$(create_branch)"
-    for name in one two; do
-        git -C "${repository}" switch --quiet --create "feature/${name}" develop
-        commit_unchecked "${repository}" "${name}.ts"
-    done
-    git -C "${repository}" switch --quiet feature/x
-    commit_unchecked "${repository}" a.ts
-    echo "${repository}"
-}
-
 test_key_in_merge() {
     local repository
     repository="$(create_three_branches)"
@@ -226,7 +201,7 @@ test_renamed_file() {
     commit_unchecked "${repository}" old.ts "debugger;"
     git -C "${repository}" mv old.ts new.ts
 
-    assert_equals "the old lines of a renamed file are not added lines" "" "$(run_check "${repository}" --staged)"
+    assert_equals "the old lines of a renamed file are not added lines" "" "$(print_findings_of "${repository}" --staged)"
 }
 
 test_attribute_that_hides_a_diff() {
@@ -245,7 +220,7 @@ test_file_that_is_only_announced() {
     touch "${repository}/.env"
     git -C "${repository}" add --intent-to-add .env
 
-    assert_equals "a file from add --intent-to-add is not part of the commit" "" "$(run_check "${repository}" --staged)"
+    assert_equals "a file from add --intent-to-add is not part of the commit" "" "$(print_findings_of "${repository}" --staged)"
 }
 
 test_mark_with_open_changes() {

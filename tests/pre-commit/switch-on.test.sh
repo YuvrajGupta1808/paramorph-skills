@@ -7,17 +7,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/../library.sh"
 
 readonly COPIED_FILES="check-added-lines.awk check-dev-bible.sh hooks/pre-commit hooks/pre-push run-hook.sh"
 
-# Prints what a command prints in a session with this environment file.
-run_in_session() {
-    local environment_file="$1"
-    shift
-    (
-        # shellcheck source=/dev/null
-        source "${environment_file}"
-        "$@"
-    )
-}
-
 list_copy() {
     (cd "$1/.git/${HOOKS_COPY_NAME}" && find . ! -type d | sed 's|^\./||' | sort | paste -s -d ' ' -)
 }

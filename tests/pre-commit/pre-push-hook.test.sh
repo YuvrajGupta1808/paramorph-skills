@@ -199,8 +199,7 @@ test_merge_with_manual_change() {
     commit_unchecked "${repository}" a.ts
     mark_checked "${repository}"
     run_on_develop "${repository}" commit_unchecked "${repository}" theirs.ts
-    git -C "${repository}" merge --quiet --no-commit develop 2> /dev/null
-    commit_unchecked "${repository}" b.ts
+    merge_with_line "${repository}" b.ts "run();" develop
 
     assert_equals "a merge with a manual change needs a new check" "refused 1" "$(print_push_outcome "${repository}" feature/x)"
     mark_checked "${repository}"
@@ -223,16 +222,12 @@ test_merge_that_keeps_deleted_file() {
 
 # The script repeats only the merge of the first two.
 test_merge_of_three_commits() {
-    local name repository
-    repository="$(create_branch)"
-    for name in one two; do
-        git -C "${repository}" switch --quiet --create "feature/${name}" develop
-        commit_unchecked "${repository}" "${name}.ts"
+    local branch repository
+    repository="$(create_three_branches)"
+    for branch in feature/one feature/two feature/x; do
+        git -C "${repository}" switch --quiet "${branch}"
         mark_checked "${repository}"
     done
-    git -C "${repository}" switch --quiet feature/x
-    commit_unchecked "${repository}" a.ts
-    mark_checked "${repository}"
     git -C "${repository}" merge --quiet --no-edit feature/one feature/two > /dev/null
 
     assert_equals "a merge of three commits needs a new check" "refused 1" "$(print_push_outcome "${repository}" feature/x)"

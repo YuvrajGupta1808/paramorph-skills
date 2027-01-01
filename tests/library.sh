@@ -1,5 +1,7 @@
 # Shared by the test files, which source it: assertions, temporary repos and the summary.
 
+# Repeats EXIT_REFUSED of the check script.
+readonly EXIT_REFUSED=3
 # Put together here, so that no file of this repo holds a text in the form of a key.
 readonly FAKE_LETTERS="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 # shellcheck disable=SC2034
@@ -114,6 +116,29 @@ create_branch_with_removed_key() {
     echo "${repository}"
 }
 
+# Merges these branches into feature/x and adds a line to a file in the merge commit itself.
+merge_with_line() {
+    local repository="$1"
+    local path="$2"
+    local line="$3"
+    shift 3
+    git -C "${repository}" merge --quiet --no-commit --no-ff "$@" > /dev/null 2>&1
+    commit_unchecked "${repository}" "${path}" "${line}"
+}
+
+# Prints a repo whose feature/x and whose branches feature/one and feature/two each have a commit.
+create_three_branches() {
+    local name repository
+    repository="$(create_branch)"
+    for name in one two; do
+        git -C "${repository}" switch --quiet --create "feature/${name}" develop
+        commit_unchecked "${repository}" "${name}.ts"
+    done
+    git -C "${repository}" switch --quiet feature/x
+    commit_unchecked "${repository}" a.ts
+    echo "${repository}"
+}
+
 # Adds the worktree <repo>.worktree with the new branch feature/y.
 add_worktree() {
     git -C "$1" worktree add --quiet -b feature/y "$1.worktree"
@@ -129,6 +154,16 @@ run_check() {
     local repository="$1"
     shift
     (cd "${repository}" && bash "${INSTALLED_SKILL}/check-dev-bible.sh" "$@")
+}
+
+# Runs the skill's script in a repo and prints its findings. A check that broke prints that, because it
+# would look like one without findings.
+print_findings_of() {
+    local exit_code=0
+    run_check "$@" || exit_code=$?
+    if [ "${exit_code}" -ne 0 ] && [ "${exit_code}" -ne "${EXIT_REFUSED}" ]; then
+        echo "broke with ${exit_code}"
+    fi
 }
 
 # Adds the repo's own hook of this name. It writes what git gives it to a log and ends with this code.
@@ -168,14 +203,21 @@ prepare_session() {
     fi
 }
 
+# Prints what a command prints in a session with this environment file.
+run_in_session() {
+    local environment_file="$1"
+    shift
+    (
+        # shellcheck source=/dev/null
+        source "${environment_file}"
+        "$@"
+    )
+}
+
 # Runs git with the hooks on, in a session that started in another repo.
 run_git_with_hooks() {
     prepare_session
-    (
-        # shellcheck source=/dev/null
-        source "${SESSION_ENVIRONMENT}"
-        git "$@"
-    )
+    run_in_session "${SESSION_ENVIRONMENT}" git "$@"
 }
 
 # Takes the name of one file of the skill and a command, and runs that while the hooks lack the file.
