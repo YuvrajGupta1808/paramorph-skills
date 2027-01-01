@@ -17,28 +17,31 @@ report() {
     failure_count=$((failure_count + 1))
 }
 
-# Prints the value of one field between the two "---" lines at the top of a SKILL.md.
-print_field() {
-    local skill_file="$1"
-    local field="$2"
-    awk -v prefix="${field}: " '
+# Prints the lines between the two "---" lines at the top of a SKILL.md.
+print_front_matter() {
+    awk '
         $0 == "---" { if (++marker_count == 2) exit; next }
-        marker_count == 1 && index($0, prefix) == 1 { print substr($0, length(prefix) + 1) }
-    ' "${skill_file}"
+        marker_count == 1
+    ' "$1"
+}
+
+# Prints the value of one field of this front matter.
+print_field() {
+    local front_matter="$1"
+    local field="$2"
+    awk -v prefix="${field}: " 'index($0, prefix) == 1 { print substr($0, length(prefix) + 1) }' <<< "${front_matter}"
 }
 
 # Says whether the value of a field goes on below its own line, as YAML allows: after ">" or "|", or
 # on lines that are indented.
 has_several_lines() {
-    local skill_file="$1"
+    local front_matter="$1"
     local field="$2"
     awk -v prefix="${field}: " '
-        $0 == "---" { if (++marker_count == 2) exit; next }
-        marker_count != 1 { next }
         /^[^ \t]/ { is_in_field = index($0, prefix) == 1 }
         is_in_field && (/^[ \t]+[^ \t]/ || /^[^:]*:[ \t]+[>|]/) { is_found = 1; exit }
         END { exit !is_found }
-    ' "${skill_file}"
+    ' <<< "${front_matter}"
 }
 
 # Says whether a description without quotes holds what YAML does not read as text: a colon or a comment.
@@ -46,38 +49,37 @@ is_broken_yaml_text() {
     [[ "$1" != [\"\']* && ("$1" == *": "* || "$1" == *: || "$1" == *" #"*) ]]
 }
 
-# Says whether a field stands between the "---" lines, also with its value on the lines below it.
+# Says whether the front matter has a field, also with its value on the lines below it.
 has_field() {
-    local skill_file="$1"
+    local front_matter="$1"
     local field="$2"
     awk -v pattern="^[ \t]*[\"']?${field}[\"']?[ \t]*:" '
-        $0 == "---" { if (++marker_count == 2) exit; next }
-        marker_count == 1 && $0 ~ pattern { is_found = 1; exit }
+        $0 ~ pattern { is_found = 1; exit }
         END { exit !is_found }
-    ' "${skill_file}"
+    ' <<< "${front_matter}"
 }
 
 check_skill() {
     local directory="$1"
     local name="${directory##*/}"
     local skill_file="${directory}/SKILL.md"
-    local description
-    local hook
+    local description front_matter hook
     if [ ! -f "${skill_file}" ]; then
         report "${name}" "SKILL.md is missing"
         return
     fi
-    if [ "$(print_field "${skill_file}" name)" != "${name}" ]; then
+    front_matter="$(print_front_matter "${skill_file}")"
+    if [ "$(print_field "${front_matter}" name)" != "${name}" ]; then
         report "${name}" "the name in SKILL.md is not the name of the folder"
     fi
-    description="$(print_field "${skill_file}" description)"
-    if [ -z "${description}" ] || [ "${#description}" -gt "${DESCRIPTION_MAX_CHARACTERS}" ] || has_several_lines "${skill_file}" description; then
+    description="$(print_field "${front_matter}" description)"
+    if [ -z "${description}" ] || [ "${#description}" -gt "${DESCRIPTION_MAX_CHARACTERS}" ] || has_several_lines "${front_matter}" description; then
         report "${name}" "the description needs 1 to ${DESCRIPTION_MAX_CHARACTERS} characters on one line"
     fi
     if is_broken_yaml_text "${description}"; then
         report "${name}" "the description needs quotes, because it holds ': ' or ' #' or ends with ':'"
     fi
-    if has_field "${skill_file}" allowed-tools; then
+    if has_field "${front_matter}" allowed-tools; then
         report "${name}" "a skill in a public repo grants itself no tools"
     fi
     for hook in "${directory}"/hooks/*; do

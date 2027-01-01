@@ -67,17 +67,33 @@ test_settings_that_are_there_already() {
         "$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=other run_in_session "${repository}.environment" git config core.hooksPath)"
 }
 
+# Starts a session in a repo and prints how many warnings name hooks in this folder.
+count_warnings_of_hooks_in() {
+    start_session "$1" "$1.environment" | grep -c "^WARNING: of the git hooks in $2, only pre-commit and pre-push run " || true
+}
+
 test_repo_with_its_own_hooks_path() {
     local repository
     repository="$(create_branch)"
+    add_own_hook "${repository}" commit-msg 0
+    mv "${repository}/.git/hooks" "${repository}/.husky"
     git -C "${repository}" config core.hooksPath .husky
 
-    assert_equals "a start names the hooks that it hides" "1" "$(start_session "${repository}" "${repository}.environment" | grep -c '^WARNING: of the git hooks in .husky, .* only pre-commit and pre-push run ')"
+    assert_equals "a start names the folder of the hooks that it hides" "1" "$(count_warnings_of_hooks_in "${repository}" .husky)"
     assert_equals "our hooks are on all the same" "$(cd "${repository}" && pwd -P)/.git/${HOOKS_COPY_NAME}/hooks" \
         "$(run_in_session "${repository}.environment" git -C "${repository}" config core.hooksPath)"
-    git -C "${repository}" config --unset core.hooksPath
-    assert_equals "a start inside a session does not warn of our own path" "" \
-        "$(run_in_session "${repository}.environment" start_session "${repository}" "${repository}.environment")"
+    assert_equals "a start inside a session warns too" "1" "$(run_in_session "${repository}.environment" count_warnings_of_hooks_in "${repository}" .husky)"
+}
+
+test_repo_with_hooks_in_the_git_directory() {
+    local repository
+    repository="$(create_branch)"
+    add_own_hook "${repository}" pre-commit 0
+    add_own_hook "${repository}" pre-push 0
+    add_own_hook "${repository}" commit-msg.sample 0
+    assert_equals "a start does not warn of hooks that run or of samples" "" "$(start_session "${repository}" "${repository}.environment")"
+    add_own_hook "${repository}" commit-msg 0
+    assert_equals "a start warns of another hook in .git/hooks" "1" "$(count_warnings_of_hooks_in "${repository}" .git/hooks)"
 }
 
 test_path_with_special_characters() {

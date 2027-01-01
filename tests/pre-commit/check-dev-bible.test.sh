@@ -124,6 +124,11 @@ test_commands_of_the_skill() {
     assert_equals "the commands of SKILL.md work on a branch without the skill" "passes" "$(print_outcome run_commands_to_mark "${repository}")"
 }
 
+# Runs the last command of the block in SKILL.md that shows the change.
+run_search() {
+    (cd "$1" && bash -c "$(print_commands_with 'git log --patch' | tail -n 1)")
+}
+
 test_search_for_other_secrets() {
     local repository
     repository="$(create_branch)"
@@ -134,7 +139,9 @@ test_search_for_other_secrets() {
     git -C "${repository}" commit --quiet --message "two files that git calls binary"
 
     assert_equals "the search of SKILL.md reads files that git calls binary" "password=not-real,secret=not-real" \
-        "$(cd "${repository}" && bash -c "$(print_commands_with 'git log --patch')" 2> /dev/null | grep -oE '(password|secret)=not-real' | paste -s -d , -)"
+        "$(run_search "${repository}" | grep -oE '(password|secret)=not-real' | paste -s -d , -)"
+    assert_equals "the search names the commit and the file of a hit" "commit $(git -C "${repository}" rev-parse --short HEAD) two files that git calls binary,diff --git a/b.txt b/b.txt,+secret=not-real" \
+        "$(run_search "${repository}" | grep -E '^commit |^diff --git a/b.txt|secret=' | paste -s -d , -)"
 }
 
 test_env_file_that_a_later_commit_removes() {

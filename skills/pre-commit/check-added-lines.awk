@@ -36,20 +36,20 @@ function report(rule, message) {
 
 # Git quotes a path that holds a quote, a backslash or a control character.
 function read_path(header,    text) {
-    text = substr(header, 5)
+    text = substr(header, length("+++ ") + 1)
     sub(/\t$/, "", text)
     if (text ~ /^"/) {
         text = substr(text, 2, length(text) - 2)
         gsub(/\\"/, "\"", text)
     }
-    return substr(text, 3)
+    return substr(text, length("b/") + 1)
 }
 
 function classify_path(    file_name) {
     file_name = path
     sub(/.*\//, "", file_name)
     is_code = tolower(file_name) ~ /\.(cjs|cs|cts|js|jsx|mjs|mts|razor|ts|tsx)$/
-    is_fixture = path ~ /(^|\/)fixtures?\//
+    is_fixture = path ~ /(^|\/)fixtures\//
     is_script = tolower(file_name) ~ /\.(awk|bash|py|sh|tf|toml|yaml|yml)$/ || file_name !~ /\./
     is_sql = tolower(file_name) ~ /\.sql$/
     is_style = tolower(file_name) ~ /\.(css|scss)$/
@@ -242,10 +242,13 @@ BEGIN {
         active_plans[plan_names[plan_index]] = 1
     }
 
+    banned_name_pattern = "(Common|Data|Handler|Helper|Info|Item|Manager|Misc|Object|Processor|Shared|Temp|Util)"
+    # After "type" the name needs its "=" or "<", because an import over several lines also has lines
+    # that start with "type".
     banned_type_pattern = "^[ \t]*(\\[[^]]*\\][ \t]*)*" \
         "((abstract|const|declare|default|export|file|internal|partial|private|protected|public|readonly|ref|sealed|static|unsafe)[ \t]+)*" \
-        "(class|enum|interface|record|record[ \t]+class|record[ \t]+struct|struct|type)[ \t]+" \
-        "(Common|Data|Handler|Helper|Info|Item|Manager|Misc|Object|Processor|Shared|Temp|Util)([^A-Za-z0-9_]|$)"
+        "((class|enum|interface|record|record[ \t]+class|record[ \t]+struct|struct)[ \t]+" banned_name_pattern "([^A-Za-z0-9_]|$)" \
+        "|type[ \t]+" banned_name_pattern "[ \t]*[=<])"
 
     # The keys and tokens of Anthropic and GitHub, the key IDs of AWS, the API keys of Google, and a
     # private key. SKILL.md tells Claude to look for every other secret, so it names the same ones.

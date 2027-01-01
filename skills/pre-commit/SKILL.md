@@ -24,10 +24,10 @@ git fetch origin
 git status --short
 git log --format='%h %B' refs/remotes/origin/develop..HEAD
 git diff "$(git merge-base refs/remotes/origin/develop HEAD)"
-git log --patch --text -c --format='%h %B' refs/remotes/origin/develop..HEAD | LC_ALL=C tr -d '\000' | LC_ALL=C grep -aniE 'connection|credential|key|pass|pwd|secret|token|://[^/ ]*@'
+git log --patch --text -c --format='commit %h %B' refs/remotes/origin/develop..HEAD | LC_ALL=C tr -d '\000' | LC_ALL=C grep -aiE '^commit |^diff --|connection|credential|key|pass|pwd|secret|token|://[^/ ]*@'
 ```
 
-The last command shows lines of every single commit that may hold a secret, also from files that git calls binary, such as a text in UTF-16. The diff holds commits and open changes, but no new file that git does not know yet: `git add` those first. Read all of it. Open a whole file only when a point below needs it.
+The last command shows lines of every single commit that may hold a secret, below the ID of the commit and the name of the file, also from files that git calls binary, such as a text in UTF-16. The diff holds commits and open changes, but no new file that git does not know yet: `git add` those first. Read all of it. Open a whole file only when a point below needs it.
 
 ## 2. Go through the nine points
 
@@ -42,7 +42,7 @@ Take one point at a time through the whole diff, and write down each finding wit
    - List the changes of behaviour, and name the test for each. A new file, setting or list entry that changes what a program does counts too. When you are not sure that a test would fail, undo the change in a copy of the repo and run it there.
    - Every limit has a test at the limit and one past it. Empty input and each expected failure have one too.
    - A test that the change deletes, comments out or skips in any form is a finding, unless the behaviour that it tests is gone.
-   - One test checks one behaviour, and its name states that. It uses no real clock, network, waiting time or randomness.
+   - One test checks one behaviour, and its name states that. A unit test uses no real clock, network, waiting time or randomness. An integration test may use the real database or API that it is for.
 3. **Names say what a value is** (Variables and names).
    - Read each new name without its line. `result`, `value`, `temp` and `list` say nothing, and neither do abbreviations.
    - A time, size, length or angle carries its unit: `timeoutSeconds`. A boolean is a question that is not negated: `isOpen`. A function starts with a verb.
@@ -50,7 +50,7 @@ Take one point at a time through the whole diff, and write down each finding wit
    - Look at the whole list around each added line: imports, constants, enum members, keys, options, table rows. When the order has a meaning, a one-line comment says which.
 5. **The change does one thing and links its issue or plan** (Branches and pull requests, Planning).
    - Say in one sentence without "and" what the branch does. Take out what does not fit, and name it in your answer, so that it can get a pull request of its own.
-   - A `feature/` branch adds or updates a plan in `.plans/`. The plan's steps and decisions match what was built. The last pull request of a plan moves it to `.plans/archive/`.
+   - A `feature/` branch adds or updates a plan in `.plans/`. The plan's steps and decisions match what was built. The last pull request of a plan moves it to `.plans/archive/`. Before that, search the whole repo for a `TODO` that names the plan, with its number and without: `git grep -n 'TODO(<name>)'`. Settle each one, because the script reads only added lines.
 6. **A value with a meaning has a named constant** (Variables and names).
    - Look at each new number and text in the code outside tests. Only `0`, `1`, `-1`, `""`, `true`, `false` and `null` may stand bare. What differs between environments comes from a `PARAMORPH_` variable.
 7. **Nothing stands in two places** (Functions).
@@ -69,8 +69,8 @@ Then run what CI runs for the files you changed, as far as the repo has it. No t
 
 | Files | Commands |
 | --- | --- |
-| C# | `dotnet format`, `dotnet test` |
 | Any, in a repo with a `package.json` | `npm run lint`, `npm test`, `npm run build` |
+| C# | `dotnet format`, `dotnet test` |
 | `standards/` or `reviewer/` in paramorph-studio | `bash standards/scripts/tests/run.sh` |
 
 A fix is a change too: read your own fixes once against the nine points.
@@ -78,7 +78,9 @@ A fix is a change too: read your own fixes once against the nine points.
 A secret or an `.env` file has to leave the commit that added it, because a push makes every commit public. A new commit that takes it out is not enough. First take it out of the files and stage that with `git add <file>`, because the commands below commit only what is staged. For an `.env` file use `git rm --cached .env`, which keeps the file on the disk. Then:
 
 - Only the newest commit holds it: `git commit --amend`.
-- An older commit holds it, or its message does: make a new branch without that commit, push only that one, and tell the user that the old branch must never be pushed. The branch is squashed at the merge anyway, so one commit is enough.
+- An older commit holds it, or its message does: make a new branch without that commit, push only that one, and tell the user that the old branch must never be pushed. One commit is enough, because a work branch is squashed into `develop` at the merge. For two kinds of branch that is not so:
+  - A `hotfix/` branch reaches `main` with its commits as they are, and the release reads their messages. Give the new commit a Conventional Commit message, such as `fix: ...`.
+  - A branch that merges `main` back into `develop` would lose the commits of `main` this way. Instead of the commands below, start it again from `refs/remotes/origin/develop` and merge `main` once more.
 
   ```bash
   git switch --create <new branch>

@@ -64,17 +64,25 @@ test_debug_code() {
     assert_equals "console.log is found" "1 debug-code" "$(print_rules src/a.ts 'console.log("x");\n')"
     assert_equals "Console.WriteLine is found" "1 debug-code" "$(print_rules src/A.cs '    System.Console.WriteLine("x");\n')"
     assert_equals "debugger is found" "1 debug-code" "$(print_rules src/a.ts 'if (isOpen) debugger;\n')"
+    assert_equals "debugger in a file with its ending in capitals is found" "1 debug-code" "$(print_rules src/A.TS 'debugger;\n')"
     assert_equals "debugger without a semicolon is found" "1 debug-code" "$(print_rules src/a.js 'debugger\n')"
     assert_equals "debugger before a closing brace is found" "1 debug-code" "$(print_rules src/a.ts 'if (isOpen) { debugger }\n')"
+    assert_equals "debugger after another statement is found" "1 debug-code" "$(print_rules src/a.ts 'run(); debugger;\n')"
+    assert_equals "debugger after else is found" "1 debug-code" "$(print_rules src/a.ts 'else debugger;\n')"
     assert_equals "debugger before a comment is found" "1 debug-code" "$(print_rules src/a.ts 'debugger // look here\n')"
     assert_equals "code after a comment on the same line is read" "1 debug-code,3 debug-code" "$(print_rules src/a.ts '/* one */ console.log("x");\n/* two\n*/ debugger;\n')"
     assert_equals "a line of a file from Windows is read" "1 debug-code" "$(print_rules src/a.ts 'debugger\r\n')"
     assert_equals "debugger in a test is found" "1 debug-code" "$(print_rules tests/a.test.ts 'debugger;\n')"
+    assert_equals "debug code in a folder fixture is found" "1 debug-code" "$(print_rules src/fixture/a.ts 'debugger;\n')"
     assert_equals "debug code in a fixture is fine" "" "$(print_rules tests/fixtures/a.ts 'console.log("x");\ndebugger;\n')"
     assert_equals "console.log in a test is fine" "" "$(print_rules tests/a.test.ts 'console.log("x");\n')"
     assert_equals "Console.WriteLine in a C# test project is fine" "" "$(print_rules Core.Tests/A.cs 'Console.WriteLine("x");\n')"
     assert_equals "Console.WriteLine in a folder of unit tests is fine" "" "$(print_rules Core.UnitTests/A.cs 'Console.WriteLine("x");\n')"
     assert_equals "console.log in a folder unit-tests is fine" "" "$(print_rules unit-tests/a.ts 'console.log("x");\n')"
+    assert_equals "console.log in a folder __tests__ is fine" "" "$(print_rules src/__tests__/a.ts 'console.log("x");\n')"
+    assert_equals "console.log in a folder test is fine" "" "$(print_rules test/a.ts 'console.log("x");\n')"
+    assert_equals "console.log in a file with the ending of a test is fine" "" "$(print_rules src/a.test.ts 'console.log("x");\n')"
+    assert_equals "Console.WriteLine in a C# file named for one test is fine" "" "$(print_rules src/UploadTest.cs 'Console.WriteLine("x");\n')"
     assert_equals "a folder that only ends in the same letters holds no tests" "1 debug-code" "$(print_rules contest/a.ts 'console.log("x");\n')"
     assert_equals "Console.WriteLine in a C# test file is fine" "" "$(print_rules src/UploadTests.cs 'Console.WriteLine("x");\n')"
     assert_equals "a longer name is fine" "" "$(print_rules src/a.ts 'myconsole.log("x");\nconsole.logger();\n')"
@@ -85,9 +93,12 @@ test_debug_code() {
 test_todo() {
     assert_equals "a TODO without a name is found" "1 todo" "$(print_rules src/a.ts '// TODO: later\n')"
     assert_equals "a TODO at the end of a line is found" "1 todo" "$(print_rules src/a.ts 'call(); // TODO\n')"
+    assert_equals "a TODO in a block comment is found" "1 todo,3 todo" "$(print_rules src/a.ts '/* TODO later */\n/**\n * TODO later\n */\n')"
+    assert_equals "a TODO with a name that no plan can have is found" "1 todo" "$(print_rules src/a.ts '// TODO(Ada): later\n')"
     assert_equals "a TODO in a shell script is found" "1 todo" "$(print_rules scripts/a.sh '# TODO later\n')"
     assert_equals "a TODO in a file without an ending is found" "1 todo" "$(print_rules Dockerfile '# TODO later\n')"
     assert_equals "a TODO in SQL is found" "1 todo" "$(print_rules migrations/1.sql '-- TODO later\n')"
+    assert_equals "a TODO in a block comment of SQL is found" "1 todo" "$(print_rules migrations/1.sql '/* TODO later */\n')"
     assert_equals "a TODO with an issue is fine" "" "$(print_rules src/a.ts '// TODO(#42): later\n')"
     assert_equals "a TODO with an active plan is fine" "" "$(print_rules src/a.ts '// TODO(upload-limit): later\n')"
     assert_equals "a TODO with a plan's number and name is fine" "" "$(print_rules src/a.ts '// TODO(0012-proof-score): later\n')"
@@ -106,6 +117,8 @@ test_empty_catch() {
     assert_equals "an empty catch in C# over three lines is found" "1 empty-catch" "$(print_rules src/A.cs 'catch (Exception)\n{\n}\n')"
     assert_equals "an empty catch with a filter is found" "1 empty-catch" "$(print_rules src/A.cs 'catch (Exception e) when (IsLate(e))\n{ }\n')"
     assert_equals "an empty catch of a promise is found" "1 empty-catch" "$(print_rules src/a.ts 'await run().catch(() => {});\n')"
+    assert_equals "an empty catch of a promise without brackets is found" "1 empty-catch" "$(print_rules src/a.ts 'run().catch(error => {});\n')"
+    assert_equals "an empty async catch of a promise is found" "1 empty-catch" "$(print_rules src/a.ts 'run().catch(async () => {});\n')"
     assert_equals "an empty catch of a promise over two lines is found" "1 empty-catch" "$(print_rules src/a.ts 'run().catch(() => {\n});\n')"
     assert_equals "an empty catch of a promise with types is found" "1 empty-catch" "$(print_rules src/a.ts 'run().catch((error: unknown): void => {});\n')"
     assert_equals "a catch of a promise with a body is fine" "" "$(print_rules src/a.ts 'run().catch((error) => {\n    report(error);\n});\n')"
@@ -146,12 +159,14 @@ test_old_empty_catch() {
 test_type_name() {
     assert_equals "a banned class name is found" "1 banned-name" "$(print_rules src/a.ts 'export class Manager {}\n')"
     assert_equals "a banned type name is found" "1 banned-name" "$(print_rules src/a.ts 'type Data = string;\n')"
+    assert_equals "a banned type name with a parameter is found" "1 banned-name" "$(print_rules src/a.ts 'export type Item<Part> = Part[];\n')"
+    assert_equals "a type that is only imported is fine" "" "$(print_rules src/a.ts 'import {\n    type Handler,\n    type Item\n} from "library";\n')"
     assert_equals "a banned C# record name is found" "1 banned-name" "$(print_rules src/A.cs 'public sealed record struct Item(int Id);\n')"
     assert_equals "a banned C# class name after an attribute is found" "1 banned-name" "$(print_rules src/A.cs '[Serializable] public class Data\n')"
     assert_equals "every banned name is found" "13 banned-name" \
         "$(count_findings src/a.ts "class "{Common,Data,Handler,Helper,Info,Item,Manager,Misc,Object,Processor,Shared,Temp,Util})"
-    assert_equals "every kind of type is found" "8 banned-name" \
-        "$(count_findings src/A.cs {class,enum,interface,record,"record class","record struct",struct,type}" Data")"
+    assert_equals "every kind of type is found" "7 banned-name" \
+        "$(count_findings src/A.cs {class,enum,interface,record,"record class","record struct",struct}" Data")"
     assert_equals "a type is found after every modifier" "16 banned-name" \
         "$(count_findings src/A.cs {abstract,const,declare,default,export,file,internal,partial,private,protected,public,readonly,ref,sealed,static,unsafe}" class Data")"
     assert_equals "a banned interface name is found in a test" "1 banned-name" "$(print_rules tests/a.test.ts 'interface Info {\n')"
@@ -278,6 +293,10 @@ test_way_out() {
         "$(print_rules src/a.ts '// check-ignore(debug-code): the output of the command\nconsole.log(help);\n')"
     assert_equals "a reason in a JSX comment on the line above lets a finding through" "" \
         "$(print_rules src/a.tsx '{/* check-ignore(debug-code): the output of the command */}\n{console.log(help)}\n')"
+    assert_equals "a reason lets a banned name through" "" \
+        "$(print_rules src/a.ts '// check-ignore(banned-name): the name that the library asks for\nclass Handler {}\n')"
+    assert_equals "a reason lets a skipped test through" "" \
+        "$(print_rules tests/a.test.ts 'it.skip("adds"); // check-ignore(skipped-test): runs only on Linux\n')"
     assert_equals "a reason in a comment of a script lets a finding through" "" \
         "$(print_rules scripts/a.sh '# check-ignore(todo): the name of a list\n# TODO later\n')"
     assert_equals "a reason in a comment of SQL lets a finding through" "" \

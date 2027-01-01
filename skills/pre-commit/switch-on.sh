@@ -63,19 +63,36 @@ add_to_session() {
     fi
 }
 
-# Tells the session when its setting takes the place of one that the repo or a person has made. Our two
-# hooks run the hooks of the same name from there, and git runs no other one.
+# Says whether a folder holds a hook other than the two that ours start. Git's samples end in ".sample".
+has_other_hooks() {
+    local path
+    for path in "$1"/*; do
+        case "${path##*/}" in
+            *.sample | pre-commit | pre-push) ;;
+            *)
+                if [ -f "${path}" ] && [ -x "${path}" ]; then
+                    return 0
+                fi
+                ;;
+        esac
+    done
+    return 1
+}
+
+# Tells the session when git no longer runs some of the repo's own hooks, in .git/hooks or where its own
+# core.hooksPath points. The count of 0 leaves out the settings of the session, because ours hides that path.
 report_hidden_hooks() {
-    local hooks_path="$1"
-    local hidden_path
-    hidden_path="$(git config core.hooksPath)" || return 0
-    if [ "${hidden_path}" != "${hooks_path}" ]; then
-        echo "WARNING: of the git hooks in ${hidden_path}, set with core.hooksPath, only pre-commit and pre-push run in this session, after the Dev Bible hooks."
+    local own_hooks_path
+    own_hooks_path="$(GIT_CONFIG_COUNT=0 git rev-parse --git-path hooks)"
+    if has_other_hooks "${own_hooks_path}"; then
+        echo "WARNING: of the git hooks in ${own_hooks_path}, only pre-commit and pre-push run in this session, after the Dev Bible hooks."
     fi
 }
 
 main() {
     local copy git_directory source_commit
+    # A relative core.hooksPath counts from here.
+    cd "$(git rev-parse --show-toplevel)"
     source_commit="$(git rev-parse --verify --quiet "${SOURCE_REVISION}")"
     git_directory="$(git rev-parse --path-format=absolute --git-common-dir)"
     copy="${git_directory}/${COPY_NAME}"
@@ -83,7 +100,7 @@ main() {
     copy_files "${source_commit}" "${new_copy}"
     replace_copy "${copy}"
     add_to_session "$(print_environment "${copy}/hooks")"
-    report_hidden_hooks "${copy}/hooks"
+    report_hidden_hooks
 }
 
 main
