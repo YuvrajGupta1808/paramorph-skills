@@ -15,10 +15,7 @@ print_push_outcome() {
 # Commits to develop on the remote as another person would, and merges that into feature/x.
 merge_develop() {
     local repository="$1"
-    git -C "${repository}" switch --quiet develop
-    commit_unchecked "${repository}" theirs.ts
-    git -C "${repository}" push --quiet origin develop 2> /dev/null
-    git -C "${repository}" switch --quiet feature/x
+    run_on_develop "${repository}" commit_unchecked "${repository}" theirs.ts
     git -C "${repository}" merge --quiet --no-edit develop
 }
 
@@ -95,8 +92,8 @@ test_branch_without_the_skill() {
     commit_unchecked "${repository}" a.ts
     print_push_outcome "${repository}" feature/x > /dev/null
 
-    assert_equals "the refusal says how a branch gets the skill" "1" \
-        "$(grep -c 'A branch without .claude/skills/pre-commit first merges refs/remotes/origin/develop' "${WORK_DIRECTORY}/output")"
+    assert_equals "the refusal says where a branch without the skill reads it" "1" \
+        "$(grep -c "A branch without .claude/skills/pre-commit needs no merge: 'git show refs/remotes/origin/develop:.claude/skills/pre-commit/SKILL.md'" "${WORK_DIRECTORY}/output")"
 }
 
 test_merge_of_develop() {
@@ -146,11 +143,7 @@ create_unfinished_merge() {
     echo "own" > "${repository}/a.ts"
     commit_unchecked "${repository}" own.ts
     mark_checked "${repository}"
-    git -C "${repository}" switch --quiet develop
-    echo "theirs" > "${repository}/a.ts"
-    commit_unchecked "${repository}" theirs.ts
-    git -C "${repository}" push --quiet origin develop 2> /dev/null
-    git -C "${repository}" switch --quiet feature/x
+    run_on_develop "${repository}" commit_unchecked "${repository}" a.ts "theirs"
     git -C "${repository}" merge develop > /dev/null 2>&1 || true
     echo "${repository}"
 }
@@ -173,10 +166,7 @@ test_merge_with_manual_change() {
     repository="$(create_branch)"
     commit_unchecked "${repository}" a.ts
     mark_checked "${repository}"
-    git -C "${repository}" switch --quiet develop
-    commit_unchecked "${repository}" theirs.ts
-    git -C "${repository}" push --quiet origin develop 2> /dev/null
-    git -C "${repository}" switch --quiet feature/x
+    run_on_develop "${repository}" commit_unchecked "${repository}" theirs.ts
     git -C "${repository}" merge --quiet --no-commit develop 2> /dev/null
     commit_unchecked "${repository}" b.ts
 
@@ -191,11 +181,7 @@ test_merge_that_keeps_deleted_file() {
     repository="$(create_branch_with_shared_file)"
     commit_unchecked "${repository}" a.ts
     mark_checked "${repository}"
-    git -C "${repository}" switch --quiet develop
-    git -C "${repository}" rm --quiet a.ts
-    commit_unchecked "${repository}" theirs.ts "theirs"
-    git -C "${repository}" push --quiet origin develop 2> /dev/null
-    git -C "${repository}" switch --quiet feature/x
+    run_on_develop "${repository}" commit_deletion "${repository}" a.ts
     git -C "${repository}" merge develop > /dev/null 2>&1 || true
     git -C "${repository}" add a.ts
     git -C "${repository}" commit --quiet --no-edit
@@ -281,13 +267,25 @@ test_tag() {
     assert_equals "a tag on a file is refused" "refused 1" "$(print_push_outcome "${repository}" v0.0.3)"
 }
 
+test_annotated_tag() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.ts
+    git -C "${repository}" tag --annotate --message "first" v0.0.1
+
+    assert_equals "an annotated tag on an unchecked commit is refused" "refused 1" "$(print_push_outcome "${repository}" v0.0.1)"
+    mark_checked "${repository}"
+    assert_equals "an annotated tag on a checked commit passes" "passes" "$(print_push_outcome "${repository}" v0.0.1)"
+}
+
 test_worktree() {
     local repository
     repository="$(create_branch)"
     git -C "${repository}" worktree add --quiet -b feature/y "${repository}.worktree"
-    # The same content on both sides, so that only the place of the mark makes a difference.
+    # The same commit on both sides, so that only the place of the mark makes a difference.
     commit_unchecked "${repository}.worktree" a.ts
     commit_unchecked "${repository}" a.ts
+    assert_equals "both sides have the same commit" "$(git -C "${repository}.worktree" rev-parse HEAD)" "$(git -C "${repository}" rev-parse HEAD)"
 
     mark_checked "${repository}.worktree"
     assert_equals "the mark of a worktree does not count in the main one" "refused 1" "$(print_push_outcome "${repository}" feature/x)"
@@ -295,28 +293,16 @@ test_worktree() {
 }
 
 test_submodule() {
-    local parent child
-    child="$(create_branch)"
-    parent="$(create_branch)"
-    git -C "${parent}" -c protocol.file.allow=always submodule --quiet add "${child}.remote" child
-    git -C "${parent}" commit --quiet --message "child"
+    local parent
+    parent="$(create_repository_with_submodule)"
     git -C "${parent}/child" switch --quiet --create feature/y
     commit_unchecked "${parent}/child" a.ts
 
-    mark_checked "${parent}"
+    # By hand, because only the commit of the submodule would count if both had one file.
+    git -C "${parent}/child" rev-parse HEAD > "${parent}/.git/dev-bible-checked"
     assert_equals "the mark of the parent does not count in the submodule" "refused 1" "$(print_push_outcome "${parent}/child" feature/y)"
     mark_checked "${parent}/child"
     assert_equals "a submodule has its own mark" "passes" "$(print_push_outcome "${parent}/child" feature/y)"
-}
-
-# Takes a repo and the name of one file of the skill, and prints how a push without that file ends.
-print_outcome_without() {
-    local repository="$1"
-    local file="$2"
-    prepare_session
-    mv "${SESSION_HOOKS_COPY}/${file}" "${WORK_DIRECTORY}/missing"
-    print_push_outcome "${repository}" feature/x
-    mv "${WORK_DIRECTORY}/missing" "${SESSION_HOOKS_COPY}/${file}"
 }
 
 test_missing_parts() {
@@ -324,9 +310,11 @@ test_missing_parts() {
     repository="$(create_branch)"
     commit_unchecked "${repository}" a.ts
     mark_checked "${repository}"
-    for file in check-dev-bible.sh run-hook.sh; do
-        assert_equals "a push is refused when ${file} is missing, also with a mark" "refused 1" "$(print_outcome_without "${repository}" "${file}")"
-        assert_equals "the refusal names the missing ${file}" "1" "$(grep -c "/${file}: No such file" "${WORK_DIRECTORY}/output")"
+    for file in check-added-lines.awk check-dev-bible.sh run-hook.sh; do
+        assert_equals "a push is refused when ${file} is missing, also with a mark" "refused 1" \
+            "$(run_without_file "${file}" print_push_outcome "${repository}" feature/x)"
+        # Each awk has words of its own for a missing file, so only the name is looked for.
+        assert_equals "the refusal names the missing ${file}" "yes" "$(grep -q "/${file}" "${WORK_DIRECTORY}/output" && echo "yes" || echo "no")"
         assert_equals "the refusal without ${file} names the way out" "1" "$(grep -c '^Not pushed: .* The owner can push from a terminal of their own' "${WORK_DIRECTORY}/output")"
     done
     assert_equals "the same push passes when nothing is missing" "passes" "$(print_push_outcome "${repository}" feature/x)"
@@ -340,7 +328,8 @@ test_missing_parts_in_repo_without_skill() {
         git -C "${repository}" commit --quiet --message "no skill"
         git -C "${repository}" push --quiet origin feature/x:develop 2> /dev/null
         commit_unchecked "${repository}" a.ts
-        assert_equals "a repo without the skill on develop pushes freely when ${file} is missing" "passes" "$(print_outcome_without "${repository}" "${file}")"
+        assert_equals "a repo without the skill on develop pushes freely when ${file} is missing" "passes" \
+            "$(run_without_file "${file}" print_push_outcome "${repository}" feature/x)"
     done
 }
 

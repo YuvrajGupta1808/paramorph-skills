@@ -27,6 +27,20 @@ print_field() {
     ' "${skill_file}"
 }
 
+# Says whether the value of a field goes on below its own line, as YAML allows: after ">" or "|", or
+# on lines that are indented.
+has_several_lines() {
+    local skill_file="$1"
+    local field="$2"
+    awk -v prefix="${field}: " '
+        $0 == "---" { if (++marker_count == 2) exit; next }
+        marker_count != 1 { next }
+        /^[^ \t]/ { is_in_field = index($0, prefix) == 1 }
+        is_in_field && (/^[ \t]+[^ \t]/ || /^[^:]*:[ \t]+[>|]/) { is_found = 1; exit }
+        END { exit !is_found }
+    ' "${skill_file}"
+}
+
 # Says whether a field stands between the "---" lines, also with its value on the lines below it.
 has_field() {
     local skill_file="$1"
@@ -52,7 +66,7 @@ check_skill() {
         report "${name}" "the name in SKILL.md is not the name of the folder"
     fi
     description="$(print_field "${skill_file}" description)"
-    if [ -z "${description}" ] || [ "${#description}" -gt "${DESCRIPTION_MAX_CHARACTERS}" ]; then
+    if [ -z "${description}" ] || [ "${#description}" -gt "${DESCRIPTION_MAX_CHARACTERS}" ] || has_several_lines "${skill_file}" description; then
         report "${name}" "the description needs 1 to ${DESCRIPTION_MAX_CHARACTERS} characters on one line"
     fi
     if has_field "${skill_file}" allowed-tools; then

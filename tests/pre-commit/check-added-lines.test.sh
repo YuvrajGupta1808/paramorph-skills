@@ -118,24 +118,29 @@ test_empty_catch() {
     assert_equals "a catch with a reason in it is left to the reader" "" "$(print_rules src/a.ts '} catch {\n    // The file is gone already.\n}\n')"
 }
 
-test_catch_that_loses_its_body() {
-    mkdir -p "${REPOSITORY}/src"
-    printf 'try {\n} catch (error) {\n    report(error);\n}\n' > "${REPOSITORY}/src/a.ts"
+# Commits a file with the first content, changes it to the second, and prints the findings in that change.
+print_findings_after_change() {
+    local path="$1"
+    local old_content="$2"
+    local new_content="$3"
+    mkdir -p "$(dirname "${REPOSITORY}/${path}")"
+    printf '%b' "${old_content}" > "${REPOSITORY}/${path}"
     git -C "${REPOSITORY}" add --all
-    git -C "${REPOSITORY}" commit --quiet --message "a catch with a body"
-    printf 'try {\n} catch (error) {\n}\n' > "${REPOSITORY}/src/a.ts"
+    git -C "${REPOSITORY}" commit --quiet --message "the first content of ${path}"
+    printf '%b' "${new_content}" > "${REPOSITORY}/${path}"
+    print_findings | cut -d : -f 1-3
+}
 
-    assert_equals "a catch that loses its body is found" "src/a.ts:2: empty-catch" "$(print_findings | cut -d : -f 1-3)"
+test_catch_that_loses_its_body() {
+    assert_equals "a catch that loses its body is found" "src/a.ts:2: empty-catch" \
+        "$(print_findings_after_change src/a.ts 'try {\n} catch (error) {\n    report(error);\n}\n' 'try {\n} catch (error) {\n}\n')"
+    assert_equals "a catch with its brace on a line of its own that loses its body is found" "src/A.cs:4: empty-catch" \
+        "$(print_findings_after_change src/A.cs 'try\n{\n}\ncatch (IOException)\n{\n    Report();\n}\n' 'try\n{\n}\ncatch (IOException)\n{\n}\n')"
 }
 
 test_old_empty_catch() {
-    mkdir -p "${REPOSITORY}/src"
-    printf 'try {\n} catch {\n}\n' > "${REPOSITORY}/src/a.ts"
-    git -C "${REPOSITORY}" add --all
-    git -C "${REPOSITORY}" commit --quiet --message "an empty catch"
-    printf 'try {\n} catch {\n}\nrun();\n' > "${REPOSITORY}/src/a.ts"
-
-    assert_equals "an old empty catch beside a new line is no finding" "" "$(print_findings)"
+    assert_equals "an old empty catch beside a new line is no finding" "" \
+        "$(print_findings_after_change src/a.ts 'try {\n} catch {\n}\n' 'try {\n} catch {\n}\nrun();\n')"
 }
 
 test_type_name() {

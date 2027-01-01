@@ -30,9 +30,10 @@ require_check() {
     return "${exit_code}"
 }
 
-# Prints the path of the repo's own hook of this name. Our core.hooksPath hides it from git.
+# Prints the path of the repo's own hook of this name, in .git/hooks or where its own core.hooksPath
+# points. The count of 0 leaves out the settings of the session, because ours hides that path.
 print_own_hook() {
-    echo "$(git rev-parse --git-common-dir)/hooks/$(basename "$0")"
+    GIT_CONFIG_COUNT=0 git rev-parse --git-path "hooks/$(basename "$0")"
 }
 
 # Says whether the repo has its own hook, and that it is not this file under another path.

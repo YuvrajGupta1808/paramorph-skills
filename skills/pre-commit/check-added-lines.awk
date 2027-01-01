@@ -1,4 +1,4 @@
-# Reads a unified diff with three lines of context and prints "path:line: rule: what is wrong" for
+# Reads a unified diff with lines of context and prints "path:line: rule: what is wrong" for
 # each added line that breaks a rule. Exits with exit_refused when it printed anything.
 #
 # Usage: ACTIVE_PLANS=<one name per line> LC_ALL=C awk -v checks=<checks> -v exit_refused=<code> -f check-added-lines.awk < diff
@@ -247,7 +247,8 @@ BEGIN {
         "(class|enum|interface|record|record[ \t]+class|record[ \t]+struct|struct|type)[ \t]+" \
         "(Common|Data|Handler|Helper|Info|Item|Manager|Misc|Object|Processor|Shared|Temp|Util)([^A-Za-z0-9_]|$)"
 
-    # The forms that Anthropic, AWS, GitHub and Google give their keys and tokens, and a private key.
+    # The keys and tokens of Anthropic and GitHub, the key IDs of AWS, the API keys of Google, and a
+    # private key. SKILL.md tells Claude to look for every other secret, so it names the same ones.
     secret_pattern = "sk-ant-[a-z]+[0-9]+-" repeat("[A-Za-z0-9_-]", 32) \
         "|(^|[^A-Za-z0-9])(AKIA|ASIA)" repeat("[A-Z0-9]", 16) "([^A-Za-z0-9]|$)" \
         "|gh[oprsu]_" repeat("[A-Za-z0-9]", 36) \

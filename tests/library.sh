@@ -22,6 +22,8 @@ trap 'rm -rf "${WORK_DIRECTORY}"' EXIT
 # The tests see no git settings of the person who runs them, and leave none behind.
 unset GIT_CONFIG_COUNT GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
 export GIT_AUTHOR_EMAIL="ada@example.invalid" GIT_AUTHOR_NAME="Ada" GIT_COMMITTER_EMAIL="ada@example.invalid" GIT_COMMITTER_NAME="Ada"
+# A fixed clock. The same change on the same commit so has the same ID in every repo and worktree.
+export GIT_AUTHOR_DATE="2026-01-01T00:00:00Z" GIT_COMMITTER_DATE="2026-01-01T00:00:00Z"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_EDITOR=true
 
 failed_count=0
@@ -72,6 +74,34 @@ commit_unchecked() {
     git -C "${repository}" commit --quiet --message "change ${path}"
 }
 
+# Deletes a file and commits that without any hook.
+commit_deletion() {
+    local repository="$1"
+    local path="$2"
+    git -C "${repository}" rm --quiet "${path}"
+    git -C "${repository}" commit --quiet --message "delete ${path}"
+}
+
+# Runs a command on develop, pushes what it commits there, and switches back to feature/x.
+run_on_develop() {
+    local repository="$1"
+    shift
+    git -C "${repository}" switch --quiet develop
+    "$@"
+    git -C "${repository}" push --quiet origin develop 2> /dev/null
+    git -C "${repository}" switch --quiet feature/x
+}
+
+# Prints a new repo like that of create_branch, with a second one as its submodule in the folder child.
+create_repository_with_submodule() {
+    local child parent
+    child="$(create_branch)"
+    parent="$(create_branch)"
+    git -C "${parent}" -c protocol.file.allow=always submodule --quiet add "${child}.remote" child
+    git -C "${parent}" commit --quiet --message "child"
+    echo "${parent}"
+}
+
 # Marks the newest commit of a repo as checked.
 mark_checked() {
     run_check "$1" --mark-checked > /dev/null
@@ -119,6 +149,16 @@ run_git_with_hooks() {
         source "${SESSION_ENVIRONMENT}"
         git "$@"
     )
+}
+
+# Takes the name of one file of the skill and a command, and runs that while the hooks lack the file.
+run_without_file() {
+    local file="$1"
+    shift
+    prepare_session
+    mv "${SESSION_HOOKS_COPY}/${file}" "${WORK_DIRECTORY}/missing"
+    "$@"
+    mv "${WORK_DIRECTORY}/missing" "${SESSION_HOOKS_COPY}/${file}"
 }
 
 # Runs a command and prints "passes", or "refused" with its exit code.

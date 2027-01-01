@@ -3,7 +3,8 @@
 # settings.json reads this script from origin/develop and runs it at each start of a session.
 #
 # It copies the hooks and what they need from origin/develop into the git directory. Git runs that
-# copy, so a branch cannot bring hooks of its own, whatever its files in .claude/ say.
+# copy, so a branch cannot bring hooks of its own, whatever its files in .claude/skills/ say. What its
+# .claude/settings.json can still do is in the README of paramorph-skills.
 #
 # It exits with 0 when the hooks are on. With any other code it changed nothing in the session.
 set -euo pipefail
@@ -62,13 +63,14 @@ add_to_session() {
     fi
 }
 
-# Tells the session when its setting takes the place of one that the repo or a person has made.
+# Tells the session when its setting takes the place of one that the repo or a person has made. Our two
+# hooks run the hooks of the same name from there, and git runs no other one.
 report_hidden_hooks() {
     local hooks_path="$1"
     local hidden_path
     hidden_path="$(git config core.hooksPath)" || return 0
     if [ "${hidden_path}" != "${hooks_path}" ]; then
-        echo "WARNING: the git hooks in ${hidden_path}, set with core.hooksPath, do not run in this session. The Dev Bible hooks take their place."
+        echo "WARNING: of the git hooks in ${hidden_path}, set with core.hooksPath, only pre-commit and pre-push run in this session, after the Dev Bible hooks."
     fi
 }
 

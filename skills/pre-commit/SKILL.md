@@ -9,15 +9,15 @@ Read the change as a reviewer who has not seen it before. What you find here cos
 
 Where the git hooks are on, a script has already checked each commit. Section 4 runs it once more for the whole branch. Do not look yourself for what it finds:
 
-- In C#, JavaScript and TypeScript, outside `fixtures/`: `debugger`, empty `catch` blocks, banned type names, skipped tests, and `console.log` or `Console.WriteLine` outside tests. Look for leftover output in tests, and for debug code of any other kind, yourself.
+- In C#, JavaScript and TypeScript, outside `fixtures/`: `debugger`, empty `catch` blocks, banned type names, tests that are skipped in one of the usual forms, and `console.log` or `Console.WriteLine` outside tests. Look for leftover output in tests, and for debug code of any other kind, yourself.
 - In code, scripts, styles and SQL, outside `fixtures/`: a `TODO` without an issue or an active plan.
-- In every file and in the messages of the commits: private keys, and the keys and tokens of Anthropic, AWS, GitHub and Google in their usual form. It also finds `.env` files.
+- In every file and in the messages of the commits: private keys, the keys and tokens of Anthropic and GitHub, the key IDs of AWS (`AKIA`, `ASIA`) and the API keys of Google (`AIza`). It also finds `.env` files.
 
-**The script knows no other secret.** Look yourself for every other key, password, token and connection string, in the diff, in the messages of the commits and in what a later commit took out again. Section 1 has a command for that.
+**The script knows no other secret**, also none of the same providers: not the secret access key of AWS, and not the client secret of Google. Look yourself for every other key, password, token and connection string, in the diff, in the messages of the commits and in what a later commit took out again. Section 1 has a command for that.
 
 ## 1. Get the change
 
-Run this from the root of the repo. For a `hotfix/` branch, write `refs/remotes/origin/main` instead of `refs/remotes/origin/develop` here and in sections 3 and 4. The full name matters, because a local branch can also be called `origin/develop`.
+Run this from the root of the repo. For a `hotfix/` branch, write `refs/remotes/origin/main` instead of `refs/remotes/origin/develop` here, in section 3 and after `--branch` in section 4. The full name matters, because a local branch can also be called `origin/develop`.
 
 ```bash
 git fetch origin
@@ -41,6 +41,7 @@ Take one point at a time through the whole diff, and write down each finding wit
 2. **Each change of behaviour has a test that fails without it** (Testing).
    - List the changes of behaviour, and name the test for each. A new file, setting or list entry that changes what a program does counts too. When you are not sure that a test would fail, undo the change in a copy of the repo and run it there.
    - Every limit has a test at the limit and one past it. Empty input and each expected failure have one too.
+   - A test that the change deletes, comments out or skips in any form is a finding, unless the behaviour that it tests is gone.
    - One test checks one behaviour, and its name states that. It uses no real clock, network, waiting time or randomness.
 3. **Names say what a value is** (Variables and names).
    - Read each new name without its line. `result`, `value`, `temp` and `list` say nothing, and neither do abbreviations.
@@ -74,7 +75,7 @@ Then run what CI runs for the files you changed, as far as the repo has it. No t
 
 A fix is a change too: read your own fixes once against the nine points.
 
-A secret or an `.env` file has to leave the commit that added it, because a push makes every commit public. A new commit that takes it out is not enough. First take it out of the files, then:
+A secret or an `.env` file has to leave the commit that added it, because a push makes every commit public. A new commit that takes it out is not enough. First take it out of the files and stage that with `git add <file>`, because the commands below commit only what is staged. For an `.env` file use `git rm --cached .env`, which keeps the file on the disk. Then:
 
 - Only the newest commit holds it: `git commit --amend`.
 - An older commit holds it, or its message does: make a new branch without that commit, push only that one, and tell the user that the old branch must never be pushed. The branch is squashed at the merge anyway, so one commit is enough.
@@ -91,12 +92,19 @@ A secret or an `.env` file has to leave the commit that added it, because a push
 
 ```bash
 git commit
-bash .claude/skills/pre-commit/check-dev-bible.sh --branch refs/remotes/origin/develop \
-  && bash .claude/skills/pre-commit/check-dev-bible.sh --mark-checked
+```
+
+Then run the script as `origin/develop` has it, in one command. The branch's own copy is not used, because a branch can change it. This works for a `hotfix/` branch too, which may not have the skill yet.
+
+```bash
+copy="$(mktemp -d)"
+git archive refs/remotes/origin/develop .claude/skills/pre-commit | tar -x -C "${copy}"
+script="${copy}/.claude/skills/pre-commit/check-dev-bible.sh"
+bash "${script}" --branch refs/remotes/origin/develop && bash "${script}" --mark-checked
 ```
 
 - The mark is for the newest commit and covers all commits below it, so commit first. A later commit needs a new check, and so does an amend or a rebase, also when only a message changes. So does a merge of a branch that was never pushed, and a merge in which you settled a conflict or changed a line. A merge of `origin/develop` that git makes by itself needs none.
-- The script prints nothing when it finds nothing. When it finds something, no mark is set: fix that, commit and run both again. A finding that starts with `commit <ID>` is a key or an `.env` file, and section 3 says how it goes away.
+- All is well only when the last line is `Marked <ID> as checked.` Without that line no mark is set, also when nothing else is printed. When the script names a finding, fix that, commit and run it again. A finding that starts with `commit <ID>` is a key or an `.env` file, and section 3 says how it goes away.
 - After a small later commit, read that commit in full, and go through points 1, 2 and 7 for the whole branch again.
 - Mark only what you have read. Never use `--no-verify`, and never write the mark by hand.
 - When a push is refused because the check broke, no mark helps. Tell the user what the message says is broken. They can push from a terminal of their own.

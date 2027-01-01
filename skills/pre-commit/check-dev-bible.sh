@@ -14,10 +14,13 @@ set -euo pipefail
 SKILL_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SKILL_DIRECTORY
 readonly ADDED_LINES_PROGRAM="${SKILL_DIRECTORY}/check-added-lines.awk"
+# The number that git shows by default. A comment "check-ignore" above a change needs one line, and a
+# catch block that lost its body needs two when its brace has a line of its own, as in C#.
+readonly CONTEXT_LINES=3
 # Not 1, the code that bash and git give for faults of their own.
 readonly EXIT_REFUSED=3
 readonly EXIT_USAGE=2
-readonly HOW_TO_CHECK="Run the skill pre-commit on this branch, then push again. A branch without .claude/skills/pre-commit first merges refs/remotes/origin/develop."
+readonly HOW_TO_CHECK="Run the skill pre-commit on this branch, then push again. A branch without .claude/skills/pre-commit needs no merge: 'git show refs/remotes/origin/develop:.claude/skills/pre-commit/SKILL.md' prints the skill."
 readonly KEY_ADVICE="A key or an .env file stays in the commit that added it, also when a later commit takes it out. Section 3 of the skill pre-commit says how to get rid of that commit."
 readonly MARK_FILE_NAME="dev-bible-checked"
 # What origin has is public already. Another remote can be a folder on this computer.
@@ -92,7 +95,7 @@ check_diff() {
     if [ "${checks}" != "code" ]; then
         print_diff "$@" --name-only --diff-filter=d -z | report_env_files || env_exit_code=$?
     fi
-    print_diff "$@" --patch --unified=3 | check_lines "${checks}" || lines_exit_code=$?
+    print_diff "$@" --patch --unified="${CONTEXT_LINES}" | check_lines "${checks}" || lines_exit_code=$?
     return "$(choose_exit_code "${env_exit_code}" "${lines_exit_code}")"
 }
 

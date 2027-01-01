@@ -96,9 +96,7 @@ test_rebase() {
     local repository
     repository="$(create_branch)"
     commit_unchecked "${repository}" a.ts "${BAD_LINE}"
-    git -C "${repository}" switch --quiet develop
-    commit_unchecked "${repository}" b.ts
-    git -C "${repository}" switch --quiet feature/x
+    run_on_develop "${repository}" commit_unchecked "${repository}" b.ts
 
     assert_equals "a rebase goes through" "passes" "$(print_outcome run_git_with_hooks -C "${repository}" rebase develop)"
 }
@@ -113,10 +111,8 @@ test_worktree() {
 }
 
 test_submodule() {
-    local parent child
-    child="$(create_branch)"
-    parent="$(create_branch)"
-    git -C "${parent}" -c protocol.file.allow=always submodule --quiet add "${child}.remote" child
+    local parent
+    parent="$(create_repository_with_submodule)"
     stage_mistake "${parent}/child"
 
     assert_equals "a commit in a submodule is checked" "refused 1" "$(print_commit_outcome "${parent}/child" --message x)"
@@ -127,10 +123,7 @@ print_outcome_without() {
     local repository
     repository="$(create_branch)"
     stage_mistake "${repository}"
-    prepare_session
-    mv "${SESSION_HOOKS_COPY}/$1" "${WORK_DIRECTORY}/missing"
-    print_commit_outcome "${repository}" --message x
-    mv "${WORK_DIRECTORY}/missing" "${SESSION_HOOKS_COPY}/$1"
+    run_without_file "$1" print_commit_outcome "${repository}" --message x
     grep -c '^WARNING: ' "${WORK_DIRECTORY}/output"
 }
 
@@ -171,6 +164,18 @@ test_own_hook() {
 
     assert_equals "the repo's own hook can refuse" "refused 1" "$(print_commit_outcome "${repository}" --allow-empty --message x)"
     assert_equals "a worktree runs the repo's own hook" "refused 1" "$(print_commit_outcome "${repository}.worktree" --allow-empty --message x)"
+}
+
+test_own_hook_in_another_folder() {
+    local repository
+    repository="$(create_branch)"
+    add_own_hook "${repository}" pre-commit 1
+    mv "${repository}/.git/hooks" "${repository}/.husky"
+    git -C "${repository}" config core.hooksPath .husky
+    mkdir "${repository}/folder"
+
+    assert_equals "the repo's own hook runs from the folder in core.hooksPath" "refused 1" "$(print_commit_outcome "${repository}/folder" --allow-empty --message x)"
+    assert_equals "git gave it what it gives a hook" "arguments: " "$(cat "${repository}.log")"
 }
 
 test_own_hook_that_links_to_ours() {

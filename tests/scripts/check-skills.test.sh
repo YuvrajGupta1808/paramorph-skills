@@ -35,6 +35,12 @@ test_check_skills() {
     assert_equals "a missing description is refused" "refused 1" "$(print_outcome_with_fields 'name: sample')"
     assert_equals "a description of 1024 characters passes" "passes" "$(print_outcome_with_fields "name: sample\ndescription: $(printf '%01024d' 0)")"
     assert_equals "a longer description is refused" "refused 1" "$(print_outcome_with_fields "name: sample\ndescription: $(printf '%01025d' 0)")"
+    assert_equals "a description below its field is refused" "refused 1" "$(print_outcome_with_fields 'name: sample\ndescription: >\n  A sample.')"
+    assert_equals "a description below its field with kept line ends is refused" "refused 1" "$(print_outcome_with_fields 'name: sample\ndescription: |-\n  A sample.')"
+    assert_equals "a description that has no text below its field is refused" "refused 1" "$(print_outcome_with_fields 'description: >\nname: sample')"
+    assert_equals "a description that goes on below its line is refused" "refused 1" "$(print_outcome_with_fields 'name: sample\ndescription: A\n\n  sample.')"
+    assert_equals "a field with lines below it after the description passes" "passes" \
+        "$(print_outcome_with_fields 'name: sample\ndescription: A sample.\nmetadata:\n  kind: sample')"
     assert_equals "a skill that grants itself tools is refused" "refused 1" "$(print_outcome_with_fields 'name: sample\ndescription: A sample.\nallowed-tools: Bash')"
     assert_equals "a skill that grants itself a list of tools is refused" "refused 1" \
         "$(print_outcome_with_fields 'name: sample\ndescription: A sample.\nallowed-tools:\n  - Bash')"

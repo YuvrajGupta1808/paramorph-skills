@@ -28,8 +28,7 @@ test_branch_behind_its_base() {
     git -C "${repository}" switch --quiet --create feature/x
     commit_unchecked "${repository}" a.ts
     git -C "${repository}" switch --quiet develop
-    git -C "${repository}" rm --quiet old.ts
-    git -C "${repository}" commit --quiet --message "remove old.ts"
+    commit_deletion "${repository}" old.ts
     git -C "${repository}" switch --quiet feature/x
 
     assert_equals "what develop changed since then is not the branch's change" "" "$(run_check "${repository}" --branch develop)"
@@ -94,6 +93,37 @@ test_new_branch_without_the_key() {
     assert_equals "a new branch without the commit gets a mark" "passes" "$(print_outcome run_check "${repository}" --mark-checked)"
 }
 
+# Prints the commands with which SKILL.md checks and marks a branch.
+print_commands_to_mark() {
+    awk '
+        $0 == "```bash" { block = ""; is_in_block = 1; next }
+        $0 == "```" { if (block ~ /--mark-checked/) { printf "%s", block } is_in_block = 0; next }
+        is_in_block { block = block $0 "\n" }
+    ' "${REPOSITORY_DIRECTORY}/skills/pre-commit/SKILL.md"
+}
+
+run_commands_to_mark() {
+    (cd "$1" && TMPDIR="${WORK_DIRECTORY}" bash -c "$(print_commands_to_mark)")
+}
+
+test_commands_of_the_skill() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.ts
+    assert_equals "the commands of SKILL.md end with the line that it names" "Marked $(git -C "${repository}" rev-parse HEAD) as checked." \
+        "$(run_commands_to_mark "${repository}" | tail -n 1)"
+
+    commit_unchecked "${repository}" b.ts "debugger;"
+    echo "exit 0" > "${repository}/${INSTALLED_SKILL}/check-dev-bible.sh"
+    commit_unchecked "${repository}" c.ts
+    assert_equals "the commands of SKILL.md do not run the script of the branch" "refused ${EXIT_REFUSED}" "$(print_outcome run_commands_to_mark "${repository}")"
+
+    repository="$(create_branch)"
+    git -C "${repository}" rm -r --quiet .claude
+    commit_unchecked "${repository}" a.ts
+    assert_equals "the commands of SKILL.md work on a branch without the skill" "passes" "$(print_outcome run_commands_to_mark "${repository}")"
+}
+
 test_env_file_that_a_later_commit_removes() {
     local repository
     repository="$(create_branch)"
@@ -156,10 +186,7 @@ test_key_that_is_public_already() {
     local repository
     repository="$(create_branch)"
     commit_unchecked "${repository}" a.ts
-    git -C "${repository}" switch --quiet develop
-    commit_unchecked "${repository}" a.txt "${FAKE_TOKEN}"
-    git -C "${repository}" push --quiet origin develop 2> /dev/null
-    git -C "${repository}" switch --quiet feature/x
+    run_on_develop "${repository}" commit_unchecked "${repository}" a.txt "${FAKE_TOKEN}"
     git -C "${repository}" merge --quiet --no-edit develop
 
     assert_equals "a key that a merge brings from develop is not the branch's finding" "passes" "$(print_outcome run_check "${repository}" --branch refs/remotes/origin/develop)"

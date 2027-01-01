@@ -72,7 +72,7 @@ test_repo_with_its_own_hooks_path() {
     repository="$(create_branch)"
     git -C "${repository}" config core.hooksPath .husky
 
-    assert_equals "a start names the hooks that it hides" "1" "$(start_session "${repository}" "${repository}.environment" | grep -c '^WARNING: the git hooks in .husky, ')"
+    assert_equals "a start names the hooks that it hides" "1" "$(start_session "${repository}" "${repository}.environment" | grep -c '^WARNING: of the git hooks in .husky, .* only pre-commit and pre-push run ')"
     assert_equals "our hooks are on all the same" "$(cd "${repository}" && pwd -P)/.git/${HOOKS_COPY_NAME}/hooks" \
         "$(run_in_session "${repository}.environment" git -C "${repository}" config core.hooksPath)"
     git -C "${repository}" config --unset core.hooksPath
