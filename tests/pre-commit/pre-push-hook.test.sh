@@ -5,8 +5,6 @@ set -euo pipefail
 # shellcheck source=../library.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../library.sh"
 
-readonly NO_COMMIT="0000000000000000000000000000000000000000"
-
 # Pushes with the hooks and prints the outcome.
 print_push_outcome() {
     print_outcome run_git_with_hooks -C "$1" push --quiet origin "${@:2}"
@@ -41,6 +39,27 @@ test_push_below_a_mark() {
     mark_checked "${repository}"
 
     assert_equals "a mark covers a push that ends below it" "passes" "$(print_push_outcome "${repository}" HEAD~1:refs/heads/feature/x)"
+}
+
+test_local_ref_with_spaces() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.ts
+    git -C "${repository}" commit --quiet --amend --message "fix 0 errors"
+
+    assert_equals "a ref with a space and a zero is not taken for a deleted one" "refused 1" "$(print_push_outcome "${repository}" 'HEAD^{/fix 0 errors}:refs/heads/feature/x')"
+    assert_equals "the refused push names the commit and the remote branch" "1" \
+        "$(grep -c "^Not pushed: commit $(git -C "${repository}" rev-parse HEAD) on feature/x is not checked" "${WORK_DIRECTORY}/output")"
+    mark_checked "${repository}"
+    assert_equals "a ref with a space passes under a mark" "passes" "$(print_push_outcome "${repository}" 'HEAD^{/fix 0 errors}:refs/heads/feature/x')"
+}
+
+test_line_in_another_form() {
+    local repository
+    repository="$(create_branch)"
+
+    assert_equals "a pushed ref in an unknown form is refused" "refused ${EXIT_REFUSED}" \
+        "$(echo "refs/heads/feature/x 0 refs/heads/feature/x" | print_outcome run_check "${repository}" --pushed)"
 }
 
 test_mark_of_commit_that_is_gone() {

@@ -156,4 +156,20 @@ test_develop_without_the_skill() {
     assert_equals "a skill without one of its files starts with one warning" "1 line, 1 warning, environment: " "$(describe_failed_start "${repository}")"
 }
 
+test_failed_start_of_a_resumed_session() {
+    local repository
+    repository="$(create_branch)"
+    start_session "${repository}" "${repository}.environment"
+    git -C "${repository}" rm --quiet "${INSTALLED_SKILL}/hooks/pre-push"
+    git -C "${repository}" commit --quiet --message "half a skill"
+    git -C "${repository}" push --quiet origin HEAD:develop 2> /dev/null
+    commit_unchecked "${repository}" a.ts
+
+    assert_equals "a start that fails warns" "1" "$(start_session "${repository}" "${repository}.environment" 2>&1 | grep -c '^WARNING: ')"
+    assert_equals "a start that fails keeps the whole old copy" "${COPIED_FILES}" "$(list_copy "${repository}")"
+    assert_equals "a push without a mark is still refused after a start that fails" "refused 1" \
+        "$(print_outcome run_in_session "${repository}.environment" git -C "${repository}" push --quiet origin feature/x)"
+    assert_equals "our hook refused that push" "1" "$(grep -c "^Not pushed: commit $(git -C "${repository}" rev-parse HEAD) " "${WORK_DIRECTORY}/output")"
+}
+
 run_tests

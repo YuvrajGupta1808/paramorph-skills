@@ -21,7 +21,10 @@ print_lint_outcome() {
     local is_ci="$2"
     local program
     for program in bash dirname find sort; do
-        ln -s "$(command -v "${program}")" "${directory}/tools/${program}"
+        # A test can have put its own program there.
+        if [ ! -e "${directory}/tools/${program}" ]; then
+            ln -s "$(command -v "${program}")" "${directory}/tools/${program}"
+        fi
     done
     print_outcome env CI="${is_ci}" PATH="${directory}/tools" bash "${directory}/scripts/lint.sh"
 }
@@ -48,6 +51,14 @@ test_shellcheck_with_a_finding() {
     chmod +x "${directory}/tools/shellcheck"
 
     assert_equals "a finding of ShellCheck is refused" "refused 1" "$(print_lint_outcome "${directory}" "")"
+}
+
+test_search_that_fails() {
+    local directory
+    directory="$(create_scripts ":")"
+    create_broken_find "${directory}/tools/find" tests/sample.sh
+
+    assert_equals "a search that fails is refused, also when it found a script" "refused 1" "$(print_lint_outcome "${directory}" "")"
 }
 
 run_tests

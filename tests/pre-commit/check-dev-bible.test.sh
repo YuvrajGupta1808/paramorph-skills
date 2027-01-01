@@ -334,8 +334,11 @@ test_env_file_beside_a_fault() {
 # Gives the script git's pre-push lines for these commits, and prints the outcome.
 print_pushed_outcome() {
     local repository="$1"
+    local commit
     shift
-    printf 'refs/heads/x %s refs/heads/x 0\n' "$@" > "${WORK_DIRECTORY}/refs"
+    for commit in "$@"; do
+        echo "refs/heads/x ${commit} refs/heads/x ${NO_COMMIT}"
+    done > "${WORK_DIRECTORY}/refs"
     print_outcome run_check "${repository}" --pushed < "${WORK_DIRECTORY}/refs"
 }
 

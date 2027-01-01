@@ -25,6 +25,9 @@ readonly KEY_ADVICE="A key or an .env file stays in the commit that added it, al
 readonly MARK_FILE_NAME="dev-bible-checked"
 # What origin has is public already. Another remote can be a folder on this computer.
 readonly PUBLIC_COMMITS="--remotes=origin"
+# The commits and the remote ref of a line from git, counted from its end, because the local ref before
+# them stands there as it was typed and can hold spaces, as in "HEAD@{1 hour ago}".
+readonly PUSHED_REF_PATTERN='^.+ ([0-9a-f]{40,64}) ([^ ]+) [0-9a-f]{40,64}$'
 
 # The mark lies in the git directory, so each worktree and submodule has its own and none is committed.
 print_mark_path() {
@@ -247,10 +250,17 @@ check_pushed_ref() {
 
 # Reads git's lines "<local ref> <local commit> <remote ref> <remote commit>", one for each pushed ref.
 check_pushed() {
-    local commit remote_ref
+    local commit line remote_ref
     local exit_code=0
     local ref_exit_code
-    while read -r _ commit remote_ref _; do
+    while IFS= read -r line; do
+        if ! [[ "${line}" =~ ${PUSHED_REF_PATTERN} ]]; then
+            echo "Not pushed: git named a pushed ref in a form that this check does not know: ${line}"
+            exit_code="${EXIT_REFUSED}"
+            continue
+        fi
+        commit="${BASH_REMATCH[1]}"
+        remote_ref="${BASH_REMATCH[2]}"
         # A ref that the push deletes has a commit of zeros.
         if [[ "${commit}" =~ ^0+$ ]]; then
             continue

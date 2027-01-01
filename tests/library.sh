@@ -8,6 +8,9 @@ readonly FAKE_LETTERS="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 readonly FAKE_TOKEN="gh""p_${FAKE_LETTERS}"
 readonly HOOKS_COPY_NAME="dev-bible-hooks"
 readonly INSTALLED_SKILL=".claude/skills/pre-commit"
+# What git gives the pre-push hook for a ref that does not exist.
+# shellcheck disable=SC2034
+readonly NO_COMMIT="0000000000000000000000000000000000000000"
 REPOSITORY_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPOSITORY_DIRECTORY
 # shellcheck disable=SC2034
@@ -228,6 +231,14 @@ run_without_file() {
     mv "${SESSION_HOOKS_COPY}/${file}" "${WORK_DIRECTORY}/missing"
     "$@"
     mv "${WORK_DIRECTORY}/missing" "${SESSION_HOOKS_COPY}/${file}"
+}
+
+# Writes a program "find" that prints this file and then fails, as the real one does at a folder that it cannot read.
+create_broken_find() {
+    local path="$1"
+    local found_file="$2"
+    printf '#!/bin/sh\necho "%s"\nexit 1\n' "${found_file}" > "${path}"
+    chmod +x "${path}"
 }
 
 # Runs a command and prints "passes", or "refused" with its exit code.

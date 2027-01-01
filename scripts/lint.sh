@@ -10,12 +10,14 @@ list_shell_scripts() {
 }
 
 main() {
-    local path
+    local path script_list
     local paths=()
+    # In a variable first, because a loop that reads from the command itself hides that "find" failed.
+    script_list="$(list_shell_scripts)"
     while IFS= read -r path; do
         bash -n "${path}"
         paths+=("${path}")
-    done < <(list_shell_scripts)
+    done <<< "${script_list}"
 
     if command -v shellcheck > /dev/null; then
         shellcheck --shell=bash --external-sources --source-path=SCRIPTDIR "${paths[@]}"

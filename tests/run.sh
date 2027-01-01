@@ -12,16 +12,18 @@ trap 'rm -rf "${OUTPUT_DIRECTORY}"' EXIT
 main() {
     local test_files=()
     local process_ids=()
-    local index path
+    local index path test_list
     local exit_code=0
 
-    while IFS= read -r path; do
-        test_files+=("${path}")
-    done < <(find "${TESTS_DIRECTORY}" -type f -name '*.test.sh' | sort)
-    if [ "${#test_files[@]}" -eq 0 ]; then
+    # In a variable first, because a loop that reads from the command itself hides that "find" failed.
+    test_list="$(find "${TESTS_DIRECTORY}" -type f -name '*.test.sh' | sort)"
+    if [ -z "${test_list}" ]; then
         echo "FAIL no test file found in ${TESTS_DIRECTORY}"
         return 1
     fi
+    while IFS= read -r path; do
+        test_files+=("${path}")
+    done <<< "${test_list}"
     for index in "${!test_files[@]}"; do
         bash "${test_files[index]}" > "${OUTPUT_DIRECTORY}/${index}" 2>&1 &
         process_ids+=("$!")

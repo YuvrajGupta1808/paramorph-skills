@@ -44,6 +44,17 @@ test_run_without_test_files() {
     assert_equals "a run that finds no test file fails" "refused 1" "$(print_run | cut -d : -f 1)"
 }
 
+test_search_that_fails() {
+    local directory
+    directory="$(create_tests_directory)"
+    echo 'echo "1 passed, 0 failed"' > "${directory}/sample/a.test.sh"
+    mkdir "${directory}/tools"
+    create_broken_find "${directory}/tools/find" "${directory}/sample/a.test.sh"
+
+    assert_equals "a search that fails fails the run, also when it found a test file" "refused 1" \
+        "$(PATH="${directory}/tools:${PATH}" print_outcome bash "${directory}/run.sh")"
+}
+
 test_run() {
     assert_equals "the counts of all files are added" "passes: 5 passed, 0 failed" "$(print_run 'echo "2 passed, 0 failed"' 'echo "3 passed, 0 failed"')"
     assert_equals "a file with a failure fails the run" "refused 1: 2 passed, 1 failed" "$(print_run 'echo "2 passed, 1 failed"; exit 1')"
