@@ -185,6 +185,24 @@ test_key_in_merge() {
         "$(run_check "${repository}" --branch develop | head -n 1 | cut -d : -f 1-4)"
 }
 
+test_key_that_settles_a_conflict() {
+    local repository
+    repository="$(create_branch)"
+    git -C "${repository}" switch --quiet --create feature/other
+    commit_unchecked "${repository}" a.txt "other"
+    git -C "${repository}" switch --quiet feature/x
+    commit_unchecked "${repository}" a.txt "own"
+    if git -C "${repository}" merge --quiet feature/other > /dev/null 2>&1; then
+        echo "the merge has no conflict" >&2
+        return 1
+    fi
+    echo "both" > "${repository}/a.txt"
+    commit_unchecked "${repository}" a.txt "${FAKE_TOKEN}"
+
+    assert_equals "a key that settles a conflict is found" "commit $(git -C "${repository}" rev-parse HEAD): a.txt:2: secret" \
+        "$(run_check "${repository}" --branch develop | head -n 1 | cut -d : -f 1-4)"
+}
+
 test_key_that_is_public_already() {
     local repository
     repository="$(create_branch)"

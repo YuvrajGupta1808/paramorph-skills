@@ -7,10 +7,10 @@ description: Checks everything a branch changes against the Paramorph Dev Bible,
 
 Read the change as a reviewer who has not seen it before. What you find here costs no review. Nine points follow, those that block pull requests most often first. The names in brackets are sections of the Dev Bible in `CLAUDE.md`.
 
-Where the git hooks are on, a script has already checked each commit. Section 4 runs it once more for the whole branch. Do not look yourself for what it finds:
+Where the git hooks are on, a script has already checked each commit, except a merge, a cherry-pick and a revert. Section 4 runs it once more for the whole branch. Do not look yourself for what it finds:
 
-- In C#, JavaScript and TypeScript, outside `fixtures/`: `debugger`, empty `catch` blocks, banned type names, tests that are skipped in one of the usual forms, and `console.log` or `Console.WriteLine` outside tests. Look for leftover output in tests, and for debug code of any other kind, yourself.
-- In code, scripts, styles and SQL, outside `fixtures/`: a `TODO` without an issue or an active plan.
+- In C#, JavaScript and TypeScript, outside `fixtures/`: `debugger`, `catch` blocks that are empty in one of the usual forms, banned type names, tests that are skipped in one of the usual forms, and `console.log` or `Console.WriteLine` outside tests. Look for leftover output in tests, and for debug code of any other kind, yourself.
+- In code, scripts, styles and SQL, outside `fixtures/`: a `TODO` without an issue or an active plan, when it starts a comment of the usual form. Look for an empty `catch` and a `TODO` in any other form yourself.
 - In every file and in the messages of the commits: private keys, the keys and tokens of Anthropic and GitHub, the key IDs of AWS (`AKIA`, `ASIA`) and the API keys of Google (`AIza`). It also finds `.env` files.
 
 **The script knows no other secret**, also none of the same providers: not the secret access key of AWS, and not the client secret of Google. Look yourself for every other key, password, token and connection string, in the diff, in the messages of the commits and in what a later commit took out again. Section 1 has a command for that.

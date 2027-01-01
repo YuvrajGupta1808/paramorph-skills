@@ -18,8 +18,8 @@ The mistakes that the reviewer finds most often are found before a pull request,
 ## Approach
 
 - `SKILL.md` lets Claude read the whole branch against nine points, in the order in which they have blocked pull requests. It fixes what it finds, runs the tests and marks the newest commit as checked.
-- `check-dev-bible.sh`, with an awk program, finds what needs no judgement: debug code, `TODO` without a plan, empty `catch` blocks, banned type names, skipped tests, keys and `.env` files. It uses only bash, git and awk.
-- The hook `pre-commit` runs the script on each commit. The hook `pre-push` looks for keys in every commit that a push makes public, and refuses commits without a mark.
+- `check-dev-bible.sh`, with an awk program, finds what needs no judgement: debug code, `TODO` without a plan, empty `catch` blocks, banned type names, skipped tests, keys and `.env` files. It uses only bash, git, awk and the standard tools `cat`, `sed`, `sort` and `tr`.
+- The hook `pre-commit` runs the script on each commit, except a merge, a cherry-pick and a revert. The hook `pre-push` looks for keys in every commit that a push makes public, and refuses commits without a mark.
 - `switch-on.sh` copies the hooks from `origin/develop` into the git directory when a session starts. It reuses Claude Code's `SessionStart` hook and git's own `core.hooksPath`.
 
 ## Steps
@@ -51,6 +51,7 @@ The mistakes that the reviewer finds most often are found before a pull request,
 - `pre-push` looks only at commits that `origin` does not have yet. Another remote can be a folder on the same computer, so what it has counts as unread. Otherwise a new branch without own commits would be refused for the newest commit of `develop`.
 - `pre-push` looks at both sides of a merge. At first it followed only the branch itself, so a merge of a local branch, such as one that another agent wrote in a worktree, brought in commits that nobody had checked.
 - `pre-push` asks for a mark on a merge that git did not make by itself. The edits that settle a conflict are lines that nobody else has checked. `git merge-tree` repeats the merge. Of a merge of three or more commits it repeats only the first two, so such a merge needs a mark.
+- `pre-commit` leaves out a merge, a cherry-pick and a revert. Their lines are mostly those of other commits, which were checked there, so the hook would refuse a commit for a mistake that its author did not write. What is added while a conflict is settled goes unread at that moment. `pre-push` asks for a mark on such a commit and looks for keys in it.
 - When the check breaks, `pre-push` refuses and `pre-commit` only warns. At first both let through, but after a push it is too late to stop a key. A repo without the skill on its `develop` is refused nothing, also when a file of the hooks is missing.
 - `pre-push` checks a tag like a branch. It makes the same commits public. A release tag stands on a commit that `origin` has, so it needs no mark.
 - Git runs a copy of the hooks from `origin/develop`. The first design set `core.hooksPath` to the folder in the work tree. There a branch from a fork could bring its own `post-checkout`, and git ran it as soon as the branch was checked out.

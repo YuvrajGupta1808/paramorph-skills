@@ -12,7 +12,8 @@ fi
 is_taking_other_commits() {
     local state
     for state in CHERRY_PICK_HEAD MERGE_HEAD REVERT_HEAD; do
-        if [ -e "$(git rev-parse --git-path "${state}")" ]; then
+        # Asks git and not for a file, because the ref format reftable keeps two of them without one.
+        if git rev-parse --verify --quiet "${state}" > /dev/null; then
             return 0
         fi
     done

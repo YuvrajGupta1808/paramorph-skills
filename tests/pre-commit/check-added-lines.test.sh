@@ -101,6 +101,7 @@ test_todo() {
     assert_equals "a TODO without a name is found" "1 todo" "$(print_rules src/a.ts '// TODO: later\n')"
     assert_equals "a TODO at the end of a line is found" "1 todo" "$(print_rules src/a.ts 'call(); // TODO\n')"
     assert_equals "a TODO in a block comment is found" "1 todo,3 todo" "$(print_rules src/a.ts '/* TODO later */\n/**\n * TODO later\n */\n')"
+    assert_equals "a TODO in a comment of Razor or HTML is found" "1 todo,2 todo" "$(print_rules Pages/a.razor '@* TODO later *@\n<!-- TODO later -->\n')"
     assert_equals "a TODO with a name that no plan can have is found" "1 todo" "$(print_rules src/a.ts '// TODO(Ada): later\n')"
     assert_equals "a TODO in a shell script is found" "1 todo" "$(print_rules scripts/a.sh '# TODO later\n')"
     assert_equals "a TODO in a file without an ending is found" "1 todo" "$(print_rules Dockerfile '# TODO later\n')"
@@ -132,6 +133,9 @@ test_empty_catch() {
     assert_equals "an empty async catch of a promise is found" "1 empty-catch" "$(print_rules src/a.ts 'run().catch(async () => {});\n')"
     assert_equals "an empty catch of a promise over two lines is found" "1 empty-catch" "$(print_rules src/a.ts 'run().catch(() => {\n});\n')"
     assert_equals "an empty catch of a promise with types is found" "1 empty-catch" "$(print_rules src/a.ts 'run().catch((error: unknown): void => {});\n')"
+    assert_equals "an empty catch of a promise with a function is found" "1 empty-catch" "$(print_rules src/a.ts 'run().catch(function () {});\n')"
+    assert_equals "an empty catch of a promise with a named async function is found" "1 empty-catch" "$(print_rules src/a.ts 'run().catch(async function ignore(error) {\n});\n')"
+    assert_equals "a catch of a promise with a function that has a body is fine" "" "$(print_rules src/a.ts 'run().catch(function (error) {\n    report(error);\n});\n')"
     assert_equals "a catch of a promise with a body is fine" "" "$(print_rules src/a.ts 'run().catch((error) => {\n    report(error);\n});\n')"
     assert_equals "a function after the catch of a promise may be empty" "" "$(print_rules src/a.ts 'run().catch(report).then(() => {});\n')"
     assert_equals "an empty catch with a space after its brace is found" "1 empty-catch" "$(print_rules src/a.ts '} catch { \n}\n')"
@@ -319,6 +323,14 @@ test_way_out() {
         "$(print_rules src/a.ts '} catch {\n    // check-ignore(empty-catch): the file may be gone\n}\n')"
     assert_equals "a reason above an empty catch lets it through" "" \
         "$(print_rules src/a.ts '// check-ignore(empty-catch): the file may be gone\ntry { run(); } catch {}\n')"
+    assert_equals "a reason in a Razor comment on the line above lets a finding through" "" \
+        "$(print_rules Pages/a.razor '@* check-ignore(debug-code): the output of the command *@\n@{ Console.WriteLine(help); }\n')"
+    assert_equals "a reason in an HTML comment on the line above lets a finding through" "" \
+        "$(print_rules Pages/a.razor '<!-- check-ignore(debug-code): the output of the command -->\n@{ Console.WriteLine(help); }\n')"
+    assert_equals "a reason at the end of the line of an empty catch lets it through" "" \
+        "$(print_rules src/a.ts 'try { run(); } catch {} // check-ignore(empty-catch): the file may be gone\n')"
+    assert_equals "a reason on an unchanged line above an added line lets it through" "" \
+        "$(print_findings_after_change src/a.ts '// check-ignore(debug-code): the output of the command\nrun();\n' '// check-ignore(debug-code): the output of the command\nconsole.log(help);\nrun();\n')"
     assert_equals "a way out without a reason does not count" "1 debug-code" "$(print_rules src/a.ts 'console.log(help); // check-ignore(debug-code):\n')"
     assert_equals "a way out for another rule does not count" "1 debug-code" "$(print_rules src/a.ts 'console.log(help); // check-ignore(todo): the output\n')"
     assert_equals "a way out reaches one line only" "3 debug-code" \

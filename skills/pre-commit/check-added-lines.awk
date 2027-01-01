@@ -58,7 +58,7 @@ function classify_path(    file_name) {
 
 # Gives the rules that a comment on this line lets through, as "(rule)", or an empty text without a reason.
 function read_ignored_rules(text,    ignored) {
-    if (!match(text, /(\/\/|\/\*|#|--)[ \t]*check-ignore\([a-z-]+\):[ \t]*[A-Za-z0-9]/)) {
+    if (!match(text, /(\/\/|[\/@]\*|#|--)[ \t]*check-ignore\([a-z-]+\):[ \t]*[A-Za-z0-9]/)) {
         return ""
     }
     ignored = substr(text, RSTART, RLENGTH)
@@ -98,7 +98,7 @@ function check_todo(text,    pattern, plan) {
 # The last character that it matches is the one after TODO.
 function choose_todo_pattern() {
     if (is_code || is_style) {
-        return "(//+|/[*]+|^[ \t]*[*])[ \t]*TODO([^A-Za-z0-9_]|$)"
+        return "(//+|[/@][*]+|<!--|^[ \t]*[*])[ \t]*TODO([^A-Za-z0-9_]|$)"
     }
     if (is_script) {
         return "(^|[ \t])#+[ \t]*TODO([^A-Za-z0-9_]|$)"
@@ -159,8 +159,9 @@ function follow_catch(text, is_added,    rest) {
         is_catch_changed = is_catch_changed || is_added
         continue_catch(text)
     }
-    # First the catch of a promise, with a type or without, then the block.
+    # First the catch of a promise with an arrow function, then that with a function, then the block.
     if (!match(text, /\.catch\([ \t]*(async[ \t]*)?(\([^)]*\)([ \t]*:[^=]*)?|[A-Za-z_$][A-Za-z0-9_$]*)[ \t]*=>[ \t]*/) &&
+        !match(text, /\.catch\([ \t]*(async[ \t]+)?function[ \t]*([A-Za-z_$][A-Za-z0-9_$]*)?[ \t]*\([^)]*\)([ \t]*:[^{]*)?[ \t]*/) &&
         !match(text, /(^|[^A-Za-z0-9_.$])catch[ \t]*(\([^)]*\))?[ \t]*(when[ \t]*\(.*\))?[ \t]*/)) {
         return
     }
@@ -234,6 +235,10 @@ function is_comment_line(text) {
     }
     # In JSX a comment stands in braces.
     if (text ~ /^[ \t]*(\/\/|\{\/\*.*\*\/\}[ \t]*$)/) {
+        return 1
+    }
+    # Razor has comments of its own and those of HTML.
+    if (text ~ /^[ \t]*(@\*([^*]|\*[^@])*\*@|<!--([^-]|-[^-])*-->)[ \t]*$/) {
         return 1
     }
     return text ~ /^[ \t]*\/?\*/ && text !~ /\*\/[ \t]*[^ \t]/

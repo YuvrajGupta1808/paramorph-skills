@@ -92,6 +92,17 @@ test_other_commits() {
     assert_equals "a revert with a conflict is not checked" "passes" "$(print_outcome_after_conflict "${repository}" revert HEAD~1)"
 }
 
+# A git that knows the ref format reftable uses it here. An older one ignores the variable and keeps files.
+test_other_commits_in_reftable() {
+    export GIT_DEFAULT_REF_FORMAT=reftable
+    local command
+    for command in cherry-pick merge; do
+        assert_equals "a ${command} with a conflict is not checked in a repo with reftable" "passes" \
+            "$(print_outcome_after_conflict "$(create_conflict)" "${command}" feature/other)"
+    done
+    unset GIT_DEFAULT_REF_FORMAT
+}
+
 test_rebase() {
     local repository
     repository="$(create_branch)"
