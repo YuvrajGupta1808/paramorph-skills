@@ -17,11 +17,14 @@ report() {
     failure_count=$((failure_count + 1))
 }
 
-# Prints the lines between the two "---" lines at the top of a SKILL.md.
+# Prints the lines between the two "---" lines at the top of a SKILL.md, or nothing when the first line
+# of the file is no "---" or the second "---" is missing. Claude Code reads no fields then.
 print_front_matter() {
     awk '
-        $0 == "---" { if (++marker_count == 2) exit; next }
-        marker_count == 1
+        NR == 1 && $0 != "---" { exit }
+        NR == 1 { next }
+        $0 == "---" { printf "%s", front_matter; exit }
+        { front_matter = front_matter $0 "\n" }
     ' "$1"
 }
 

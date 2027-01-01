@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs every test file at the same time. Run from anywhere: bash tests/run.sh
+# Runs every test file, in any folder below this one, at the same time. Run from anywhere: bash tests/run.sh
 set -euo pipefail
 
 OUTPUT_DIRECTORY="$(mktemp -d)"
@@ -10,11 +10,18 @@ readonly TESTS_DIRECTORY
 trap 'rm -rf "${OUTPUT_DIRECTORY}"' EXIT
 
 main() {
-    local test_files=("${TESTS_DIRECTORY}"/*/*.test.sh)
+    local test_files=()
     local process_ids=()
-    local index
+    local index path
     local exit_code=0
 
+    while IFS= read -r path; do
+        test_files+=("${path}")
+    done < <(find "${TESTS_DIRECTORY}" -type f -name '*.test.sh' | sort)
+    if [ "${#test_files[@]}" -eq 0 ]; then
+        echo "FAIL no test file found in ${TESTS_DIRECTORY}"
+        return 1
+    fi
     for index in "${!test_files[@]}"; do
         bash "${test_files[index]}" > "${OUTPUT_DIRECTORY}/${index}" 2>&1 &
         process_ids+=("$!")

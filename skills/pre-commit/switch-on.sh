@@ -65,16 +65,15 @@ add_to_session() {
 
 # Says whether a folder holds a hook other than the two that ours start. Git's samples end in ".sample".
 has_other_hooks() {
-    local path
+    local name path
     for path in "$1"/*; do
-        case "${path##*/}" in
-            *.sample | pre-commit | pre-push) ;;
-            *)
-                if [ -f "${path}" ] && [ -x "${path}" ]; then
-                    return 0
-                fi
-                ;;
-        esac
+        name="${path##*/}"
+        if [[ "${name}" == *.sample || "${name}" == pre-commit || "${name}" == pre-push ]]; then
+            continue
+        fi
+        if [ -f "${path}" ] && [ -x "${path}" ]; then
+            return 0
+        fi
     done
     return 1
 }

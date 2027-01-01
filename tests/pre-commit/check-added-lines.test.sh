@@ -68,6 +68,7 @@ test_debug_code() {
     assert_equals "debugger without a semicolon is found" "1 debug-code" "$(print_rules src/a.js 'debugger\n')"
     assert_equals "debugger before a closing brace is found" "1 debug-code" "$(print_rules src/a.ts 'if (isOpen) { debugger }\n')"
     assert_equals "debugger after another statement is found" "1 debug-code" "$(print_rules src/a.ts 'run(); debugger;\n')"
+    assert_equals "debugger after a colon is found" "1 debug-code" "$(print_rules src/a.ts 'case 1: debugger;\n')"
     assert_equals "debugger after else is found" "1 debug-code" "$(print_rules src/a.ts 'else debugger;\n')"
     assert_equals "debugger before a comment is found" "1 debug-code" "$(print_rules src/a.ts 'debugger // look here\n')"
     assert_equals "code after a comment on the same line is read" "1 debug-code,3 debug-code" "$(print_rules src/a.ts '/* one */ console.log("x");\n/* two\n*/ debugger;\n')"
@@ -116,6 +117,10 @@ test_empty_catch() {
     assert_equals "an empty catch over two lines is found" "2 empty-catch" "$(print_rules src/a.ts 'try { run();\n} catch (error) {\n}\n')"
     assert_equals "an empty catch in C# over three lines is found" "1 empty-catch" "$(print_rules src/A.cs 'catch (Exception)\n{\n}\n')"
     assert_equals "an empty catch with a filter is found" "1 empty-catch" "$(print_rules src/A.cs 'catch (Exception e) when (IsLate(e))\n{ }\n')"
+    assert_equals "an empty catch with a filter on a line of its own is found" "1 empty-catch" "$(print_rules src/A.cs 'catch (Exception e)\n    when (IsLate(e))\n{\n}\n')"
+    assert_equals "an empty catch with a filter over several lines is found" "1 empty-catch,6 empty-catch" \
+        "$(print_rules src/A.cs 'catch (Exception e)\n    when (IsLate(e)\n        && e is { HResult: 5 })\n{\n}\ncatch (Exception e) when (IsLate(e)\n    || IsOld(e)) { }\n')"
+    assert_equals "a catch with a filter on a line of its own and a body is fine" "" "$(print_rules src/A.cs 'catch (Exception e)\n    when (IsLate(e))\n{\n    throw;\n}\n')"
     assert_equals "an empty catch of a promise is found" "1 empty-catch" "$(print_rules src/a.ts 'await run().catch(() => {});\n')"
     assert_equals "an empty catch of a promise without brackets is found" "1 empty-catch" "$(print_rules src/a.ts 'run().catch(error => {});\n')"
     assert_equals "an empty async catch of a promise is found" "1 empty-catch" "$(print_rules src/a.ts 'run().catch(async () => {});\n')"
@@ -147,8 +152,8 @@ print_findings_after_change() {
 test_catch_that_loses_its_body() {
     assert_equals "a catch that loses its body is found" "src/a.ts:2: empty-catch" \
         "$(print_findings_after_change src/a.ts 'try {\n} catch (error) {\n    report(error);\n}\n' 'try {\n} catch (error) {\n}\n')"
-    assert_equals "a catch with its brace on a line of its own that loses its body is found" "src/A.cs:4: empty-catch" \
-        "$(print_findings_after_change src/A.cs 'try\n{\n}\ncatch (IOException)\n{\n    Report();\n}\n' 'try\n{\n}\ncatch (IOException)\n{\n}\n')"
+    assert_equals "a catch with its filter and its brace on lines of their own that loses its body is found" "src/A.cs:4: empty-catch" \
+        "$(print_findings_after_change src/A.cs 'try\n{\n}\ncatch (IOException e)\n    when (IsLate(e))\n{\n    Report();\n}\n' 'try\n{\n}\ncatch (IOException e)\n    when (IsLate(e))\n{\n}\n')"
 }
 
 test_old_empty_catch() {

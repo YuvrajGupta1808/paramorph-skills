@@ -144,6 +144,15 @@ test_search_for_other_secrets() {
         "$(run_search "${repository}" | grep -E '^commit |^diff --git a/b.txt|secret=' | paste -s -d , -)"
 }
 
+test_search_in_merge() {
+    local repository
+    repository="$(create_three_branches)"
+    merge_with_line "${repository}" .gitattributes "b.txt -diff" feature/one
+    merge_with_line "${repository}" b.txt "secret=not-real" feature/two
+
+    assert_equals "the search reads a file that git calls binary in a merge" "1" "$(run_search "${repository}" | grep -c 'secret=not-real')"
+}
+
 test_env_file_that_a_later_commit_removes() {
     local repository
     repository="$(create_branch)"
@@ -247,6 +256,19 @@ test_mark_with_open_changes() {
     echo "stop();" > "${repository}/a.ts"
 
     assert_equals "a change that is not committed cannot be marked" "refused ${EXIT_REFUSED}" "$(print_outcome run_check "${repository}" --mark-checked)"
+}
+
+test_mark_when_git_cannot_read_the_work_tree() {
+    local repository
+    repository="$(create_repository)"
+    echo "*.step filter=missing" > "${repository}/.gitattributes"
+    commit_unchecked "${repository}" part.step
+    git -C "${repository}" config filter.missing.clean false
+    git -C "${repository}" config filter.missing.required true
+    # Another time makes git compare the content, for which it needs the filter.
+    touch -t 202501010000 "${repository}/part.step"
+
+    assert_equals "a fault of git does not count as a clean work tree" "refused 128" "$(print_outcome run_check "${repository}" --mark-checked)"
 }
 
 test_mark_with_untracked_file() {

@@ -111,7 +111,7 @@ function choose_todo_pattern() {
 
 # A test may print, but it never needs a breakpoint.
 function check_debug_code(text) {
-    if (text ~ /(^|[;{})]|\*\/|else)[ \t]*debugger[ \t]*([;}\/]|$)/ ||
+    if (text ~ /(^|[:;{})]|\*\/|else)[ \t]*debugger[ \t]*([;}\/]|$)/ ||
         (!is_test && text ~ /(^|[^A-Za-z0-9_$])(console\.log|Console\.WriteLine)([^A-Za-z0-9_]|$)/)) {
         report("debug-code", "leftover debug output or breakpoint; use the logger or a test (Dev Bible, Debug code)")
     }
@@ -164,22 +164,42 @@ function follow_catch(text, is_added,    rest) {
         !match(text, /(^|[^A-Za-z0-9_.$])catch[ \t]*(\([^)]*\))?[ \t]*(when[ \t]*\(.*\))?[ \t]*/)) {
         return
     }
+    # A filter of C# can go on over the next lines.
+    is_in_filter = substr(text, RSTART) ~ /^[^{]*[^A-Za-z0-9_]when([^A-Za-z0-9_]|$)/
     rest = substr(text, RSTART + RLENGTH)
     if (rest ~ /^\{[ \t]*\}/) {
         start_catch(is_added)
         report_empty_catch()
-    } else if (rest ~ /^\{?[ \t]*$/) {
+    } else if (rest ~ /^\{?[ \t]*$/ || rest ~ /^when/) {
         start_catch(is_added)
         has_catch_brace = rest ~ /^\{/
     }
+}
+
+# Gives what stands behind the filter "when (...)" of a catch in C#, or an empty text when the filter
+# goes on. A line without a filter comes back as it is.
+function skip_filter(text) {
+    is_in_filter = is_in_filter || text ~ /^[ \t]*when([^A-Za-z0-9_]|$)/
+    if (!is_in_filter || text ~ /^[ \t]*\{/) {
+        return text
+    }
+    # A brace inside the filter belongs to a pattern, so only one at the end of the line opens the block.
+    if (!match(text, /\)[ \t]*\{[ \t]*\}?[ \t]*$/)) {
+        return ""
+    }
+    return substr(text, RSTART + 1)
 }
 
 function continue_catch(text) {
     if (text ~ /^[ \t]*$/) {
         return
     }
-    if (!has_catch_brace && text ~ /^[ \t]*\{/) {
-        has_catch_brace = 1
+    if (!has_catch_brace) {
+        text = skip_filter(text)
+        if (text == "") {
+            return
+        }
+        has_catch_brace = text ~ /^[ \t]*\{/
         sub(/^[ \t]*\{[ \t]*/, "", text)
         if (text == "") {
             return

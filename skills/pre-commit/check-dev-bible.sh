@@ -14,8 +14,8 @@ set -euo pipefail
 SKILL_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SKILL_DIRECTORY
 readonly ADDED_LINES_PROGRAM="${SKILL_DIRECTORY}/check-added-lines.awk"
-# The number that git shows by default. A comment "check-ignore" above a change needs one line, and a
-# catch block that lost its body needs two when its brace has a line of its own, as in C#.
+# A catch block in C# that lost its body needs three lines above the change, when the catch, its filter
+# and its brace have a line each.
 readonly CONTEXT_LINES=3
 # Not 1, the code that bash and git give for faults of their own.
 readonly EXIT_REFUSED=3
@@ -170,9 +170,10 @@ check_branch() {
 }
 
 mark_checked() {
-    local commit mark_path
+    local commit mark_path open_changes
     # A submodule that is checked out elsewhere is no change of this repo.
-    if [ -n "$(git status --porcelain --untracked-files=no --ignore-submodules=all)" ]; then
+    open_changes="$(git status --porcelain --untracked-files=no --ignore-submodules=all)" || return
+    if [ -n "${open_changes}" ]; then
         echo "Not marked: commit your changes first, because the mark is for the newest commit." >&2
         return "${EXIT_REFUSED}"
     fi

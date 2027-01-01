@@ -32,6 +32,15 @@ test_missing_shellcheck() {
     assert_equals "a syntax error is refused also without ShellCheck" "refused 2" "$(print_lint_outcome "$(create_scripts "if")" "")"
 }
 
+test_git_hook() {
+    local directory
+    directory="$(create_scripts ":")"
+    mkdir -p "${directory}/skills/sample/hooks"
+    echo "if" > "${directory}/skills/sample/hooks/pre-commit"
+
+    assert_equals "a syntax error in a git hook without a file ending is refused" "refused 2" "$(print_lint_outcome "${directory}" "")"
+}
+
 test_shellcheck_with_a_finding() {
     local directory
     directory="$(create_scripts ":")"

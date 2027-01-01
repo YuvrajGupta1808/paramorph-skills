@@ -14,7 +14,7 @@ Every Paramorph repo needs the same skills. They are written once here, and para
 | --- | --- |
 | [`pre-commit`](skills/pre-commit/SKILL.md) | Checks a branch against the coding rules in `CLAUDE.md` before it is pushed, and marks it as checked |
 
-No other repo has the skill yet, and its [git hooks](#the-parts-of-pre-commit) are still off.
+Its scripts are complete and tested, but no repo can use the skill yet, also not this one. Claude Code loads a skill from `.claude/skills/`, and the sync in paramorph-studio that copies it there is still to come.
 
 ### Planned
 
@@ -50,7 +50,7 @@ Each skill is a folder `skills/<name>/` with a `SKILL.md` and the files it needs
 | `settings.json` | What `.claude/settings.json` of each repo is to hold, so that a session runs `switch-on.sh` when it starts |
 | `switch-on.sh` | Copies the hooks from `origin/develop` and switches them on for the session |
 
-No repo has this setting yet. It comes with the sync, [paramorph-studio#52](https://github.com/YuvrajGupta1808/paramorph-studio/issues/52). Once a repo has it:
+No repo has this setting yet. It comes with the same sync, [paramorph-studio#52](https://github.com/YuvrajGupta1808/paramorph-studio/issues/52). Once a repo has it:
 
 - Git runs a copy of the hooks, never the files of the branch that is checked out. Otherwise a branch from a fork could bring hooks of its own. The copy lies in `dev-bible-hooks` in the git directory that all worktrees share. It comes from `refs/remotes/origin/develop`, so it is as new as the last fetch before the session started.
 - `switch-on.sh` sets `core.hooksPath` for the shells of the session only. It runs at each start, also after a resume and a compaction.
