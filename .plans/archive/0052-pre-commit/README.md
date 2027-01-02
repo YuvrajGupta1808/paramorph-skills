@@ -18,7 +18,7 @@ The mistakes that the reviewer finds most often are found before a pull request,
 ## Approach
 
 - `SKILL.md` lets Claude read the whole branch against nine points, in the order in which they have blocked pull requests. It fixes what it finds, runs the tests and marks the newest commit as checked.
-- `check-dev-bible.sh`, with an awk program, finds what needs no judgement: debug code, `TODO` without a plan, empty `catch` blocks, banned type names, skipped tests, keys and `.env` files. It uses only bash, git, awk and the standard tools `cat`, `sed`, `sort` and `tr`.
+- `check-dev-bible.sh`, with an awk program, finds what needs no judgement: debug code, `TODO` without a plan, empty `catch` blocks, banned type names, skipped tests, keys and `.env` files. It uses only bash, git, awk and the standard tools `cat`, `dirname`, `sed`, `sort` and `tr`.
 - The hook `pre-commit` runs the script on each commit, except a merge, a cherry-pick and a revert. The hook `pre-push` looks for keys in every commit that a push makes public, and refuses commits without a mark.
 - `switch-on.sh` copies the hooks from `origin/develop` into the git directory when a session starts. It reuses Claude Code's `SessionStart` hook and git's own `core.hooksPath`.
 
@@ -52,12 +52,12 @@ The mistakes that the reviewer finds most often are found before a pull request,
 - `pre-push` looks at both sides of a merge. At first it followed only the branch itself, so a merge of a local branch, such as one that another agent wrote in a worktree, brought in commits that nobody had checked.
 - `pre-push` asks for a mark on a merge that git did not make by itself. The edits that settle a conflict are lines that nobody else has checked. `git merge-tree` repeats the merge. Of a merge of three or more commits it repeats only the first two, so such a merge needs a mark.
 - `pre-commit` leaves out a merge, a cherry-pick and a revert. Their lines are mostly those of other commits, which were checked there, so the hook would refuse a commit for a mistake that its author did not write. What is added while a conflict is settled goes unread at that moment. `pre-push` asks for a mark on such a commit and looks for keys in it.
-- When the check breaks, `pre-push` refuses and `pre-commit` only warns. At first both let through, but after a push it is too late to stop a key. A repo without the skill on its `develop` is refused nothing, also when a file of the hooks is missing.
+- When the check breaks, `pre-push` refuses and `pre-commit` only warns. At first both let through, but after a push it is too late to stop a key. A repo without the skill on its `develop` and its `main` is refused nothing, also when a file of the hooks is missing.
 - `pre-push` checks a tag like a branch. It makes the same commits public. A release tag stands on a commit that `origin` has, so it needs no mark.
 - Git runs a copy of the hooks from `origin/develop`. The first design set `core.hooksPath` to the folder in the work tree. There a branch from a fork could bring its own `post-checkout`, and git ran it as soon as the branch was checked out.
 - The copy lies in the repo's git directory and not under `~/.claude`, so each repo has the version of its own `develop`, and a clone that is deleted leaves nothing behind.
 - The script itself is read from `origin/develop` too, with `git show` in the command of `settings.json`. It uses the full name `refs/remotes/origin/develop`, because a pull request from a fork can create a local branch called `origin/develop`, and git prefers that one.
 - The skill runs the script of `origin/develop` as well, and not the one in the work tree. A foreign branch can change that one, and a `hotfix/` branch may not have it yet. At first such a branch was told to merge `develop`, which brings unreleased work into a hotfix.
 - Each hook runs the repo's own hook of its name also from a folder that the repo sets with `core.hooksPath`. At first it looked only in `.git/hooks`, and a repo with husky lost its checks.
-- The hooks check only a repo with the skill on its own `develop`. The path is absolute, so git also runs them in the temporary repos of tests.
+- The hooks check only a repo with the skill on its own `develop` or `main`. A clone with a single branch knows only `main`, and with `develop` alone its pushes went out unchecked. The path is absolute, so git also runs them in the temporary repos of tests.
 - Tried with `claude -p` in throwaway repos: our hooks ran for a commit through the Bash tool, from a subagent, in a worktree, in a submodule, after a resume and after a compaction. Hooks that a checked-out branch brought did not run. Its `.claude/settings.json` did take effect in the running session, which is a limit of Claude Code.

@@ -7,13 +7,14 @@ readonly HOOKS_DIRECTORY
 readonly CHECK_REFUSED=3
 readonly CHECK_SCRIPT="${HOOKS_DIRECTORY}/../check-dev-bible.sh"
 readonly HOOK_REFUSED=1
-# The full name, because a local branch or a tag can also be called "origin/develop".
-readonly SKILL_ON_DEVELOP="refs/remotes/origin/develop:.claude/skills/pre-commit"
+readonly SKILL_PATH=".claude/skills/pre-commit"
 
 # Git runs these hooks in every repo that a session touches, also in the temporary ones of a test.
-# Only a repo that has the skill on its develop is checked.
+# Only a repo that has the skill on its develop or main is checked. A clone with a single branch knows
+# only main. The full names, because a local branch or a tag can also be called "origin/develop".
 has_skill() {
-    git rev-parse --verify --quiet "${SKILL_ON_DEVELOP}" > /dev/null
+    git rev-parse --verify --quiet "refs/remotes/origin/develop:${SKILL_PATH}" > /dev/null ||
+        git rev-parse --verify --quiet "refs/remotes/origin/main:${SKILL_PATH}" > /dev/null
 }
 
 # Runs the check and ends the hook when it refuses. When the check breaks, it returns that exit code,

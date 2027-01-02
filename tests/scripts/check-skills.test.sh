@@ -9,10 +9,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../library.sh"
 create_skills_directory() {
     local directory
     directory="$(mktemp -d "${WORK_DIRECTORY}/skills.XXXXXX")"
-    mkdir -p "${directory}/sample/hooks"
+    mkdir "${directory}/sample"
     printf -- '---\nname: sample\ndescription: A sample.\n---\n\n# Sample\n' > "${directory}/sample/SKILL.md"
-    printf '#!/bin/sh\n' > "${directory}/sample/hooks/pre-commit"
-    chmod +x "${directory}/sample/hooks/pre-commit"
     echo "${directory}"
 }
 
@@ -56,9 +54,6 @@ test_check_skills() {
     assert_equals "a comment in a description without quotes is refused" "refused 1" "$(print_outcome_with_fields 'name: sample\ndescription: Explains #1.')"
     assert_equals "a colon inside a word of a description passes" "passes" "$(print_outcome_with_fields 'name: sample\ndescription: Explains a:b.')"
 
-    directory="$(create_skills_directory)"
-    chmod -x "${directory}/sample/hooks/pre-commit"
-    assert_equals "a hook that git cannot run is refused" "refused 1" "$(print_check_outcome "${directory}")"
     directory="$(create_skills_directory)"
     mkdir "${directory}/empty"
     assert_equals "a folder without a SKILL.md is refused" "refused 1" "$(print_check_outcome "${directory}")"

@@ -64,11 +64,16 @@ add_to_session() {
 }
 
 # Says whether a folder holds a hook other than the two that ours start. Git's samples end in ".sample".
+# husky 9 fills its folder ".husky/_" with a file for each hook of git, and such a file does something only
+# when ".husky" has one of the same name.
 has_other_hooks() {
     local name path
     for path in "$1"/*; do
         name="${path##*/}"
         if [[ "${name}" == *.sample || "${name}" == pre-commit || "${name}" == pre-push ]]; then
+            continue
+        fi
+        if [[ "$1" == */_ ]] && [ ! -e "${1%/_}/${name}" ]; then
             continue
         fi
         if [ -f "${path}" ] && [ -x "${path}" ]; then

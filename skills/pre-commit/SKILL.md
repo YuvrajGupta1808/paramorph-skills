@@ -17,10 +17,10 @@ Where the git hooks are on, a script has already checked each commit, except a m
 
 ## 1. Get the change
 
-Run this from the root of the repo. For a `hotfix/` branch, write `refs/remotes/origin/main` instead of `refs/remotes/origin/develop` here, in section 3 and after `--branch` in section 4. The full name matters, because a local branch can also be called `origin/develop`. `--prune` matters too: it forgets the branches that `origin` does not have, whose commits would count as public.
+Run this from the root of the repo. For a `hotfix/` branch, write `refs/remotes/origin/main` instead of `refs/remotes/origin/develop` here, in section 3 and after `--branch` in section 4. The full name matters, because a local branch can also be called `origin/develop`. `--prune` matters too: it forgets the branches that `origin` does not have, whose commits would count as public. The part in quotes gets every branch also in a clone that knows only one. In a clone without the whole history, run `git fetch --unshallow origin` first.
 
 ```bash
-git fetch --prune origin
+git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
 git status --short
 git log --format='%h %B' refs/remotes/origin/develop..HEAD
 git diff "$(git merge-base refs/remotes/origin/develop HEAD)"

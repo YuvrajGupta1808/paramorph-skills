@@ -376,6 +376,32 @@ test_missing_parts_in_repo_without_skill() {
         assert_equals "a repo without the skill on develop pushes freely when ${file} is missing" "passes" \
             "$(run_without_file "${file}" print_push_outcome "${repository}" feature/x)"
     done
+    # The output of the last push, without run-hook.sh.
+    assert_equals "the warning says that the repo's own hook is left out" "1" "$(grep -c "^WARNING: .* without the repo's own pre-push hook" "${WORK_DIRECTORY}/output")"
+}
+
+# Prints a clone that knows only the newest commit of main, which has the skill.
+create_shallow_clone() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.ts
+    git -C "${repository}" push --quiet origin develop:main 2> /dev/null
+    git clone --quiet --depth 1 --branch main "file://${repository}.remote" "${repository}.clone"
+    echo "${repository}.clone"
+}
+
+test_clone_that_knows_only_main() {
+    local clone
+    clone="$(create_shallow_clone)"
+    commit_unchecked "${clone}" b.ts
+
+    assert_equals "such a clone does not know develop" "no" "$(git -C "${clone}" rev-parse --verify --quiet refs/remotes/origin/develop > /dev/null && echo "yes" || echo "no")"
+    assert_equals "a push from such a clone is refused without a mark" "refused 1" "$(print_push_outcome "${clone}" HEAD:refs/heads/feature/y)"
+    assert_equals "the refusal says how to get develop" "1" "$(grep -cF "git fetch origin '+refs/heads/*:refs/remotes/origin/*'" "${WORK_DIRECTORY}/output")"
+    assert_equals "a push from such a clone is refused when run-hook.sh is missing" "refused 1" \
+        "$(run_without_file run-hook.sh print_push_outcome "${clone}" HEAD:refs/heads/feature/y)"
+    mark_checked "${clone}"
+    assert_equals "a push from such a clone passes under a mark" "passes" "$(print_push_outcome "${clone}" HEAD:refs/heads/feature/y)"
 }
 
 test_own_hook() {

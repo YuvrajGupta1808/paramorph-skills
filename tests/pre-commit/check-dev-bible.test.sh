@@ -55,6 +55,7 @@ test_key_that_a_later_commit_removes() {
         "$(run_check "${repository}" --branch develop | head -n 1 | cut -d : -f 1-4)"
     assert_equals "a key that a later commit removes is refused" "refused ${EXIT_REFUSED}" "$(print_outcome run_check "${repository}" --branch develop)"
     assert_equals "the finding does not print the key" "0" "$(grep -c "${FAKE_LETTERS}" "${WORK_DIRECTORY}/output")"
+    assert_equals "the finding says where to read how to get rid of the commit" "1" "$(grep -c '^A key or an .env file stays .* Section 3 of the skill pre-commit says' "${WORK_DIRECTORY}/output")"
     assert_equals "a branch with such a commit gets no mark" "refused ${EXIT_REFUSED}" "$(print_outcome run_check "${repository}" --mark-checked)"
     assert_equals "the mark is not written" "no" "$([ -e "${repository}/.git/dev-bible-checked" ] && echo "yes" || echo "no")"
 }

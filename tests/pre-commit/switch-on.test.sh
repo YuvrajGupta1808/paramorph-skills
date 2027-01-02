@@ -71,6 +71,22 @@ test_repo_with_its_own_hooks_path() {
     assert_equals "a start inside a session warns too" "1" "$(run_in_session "${repository}.environment" count_warnings_of_hooks_in "${repository}" .husky)"
 }
 
+test_repo_with_husky_9() {
+    local name repository
+    repository="$(create_branch)"
+    mkdir -p "${repository}/.husky/_"
+    for name in commit-msg pre-commit; do
+        printf '#!/usr/bin/env sh\n. "$(dirname "$0")/h"\n' > "${repository}/.husky/_/${name}"
+        chmod +x "${repository}/.husky/_/${name}"
+    done
+    echo "npm test" > "${repository}/.husky/pre-commit"
+    git -C "${repository}" config core.hooksPath .husky/_
+
+    assert_equals "a file of husky for a hook that the repo does not use gives no warning" "" "$(start_session "${repository}" "${repository}.environment")"
+    echo "npm run lint" > "${repository}/.husky/commit-msg"
+    assert_equals "a hook that the repo has through husky 9 gives the warning" "1" "$(count_warnings_of_hooks_in "${repository}" .husky/_)"
+}
+
 test_repo_with_hooks_in_the_git_directory() {
     local repository
     repository="$(create_branch)"
@@ -145,14 +161,18 @@ describe_failed_start() {
     echo "$(grep -c '' "${repository}.output") line, $(grep -c '^WARNING: ' "${repository}.output") warning, environment: $(cat "${repository}.environment" 2> /dev/null || true)"
 }
 
+# Leaves develop with half a skill.
+delete_hook_on_develop() {
+    commit_deletion "$1" "${INSTALLED_SKILL}/hooks/pre-push"
+    git -C "$1" push --quiet origin HEAD:develop 2> /dev/null
+}
+
 test_develop_without_the_skill() {
     local repository
     assert_equals "a repo without a remote starts with one warning" "1 line, 1 warning, environment: " "$(describe_failed_start "$(create_repository)")"
 
     repository="$(create_branch)"
-    git -C "${repository}" rm -r --quiet "${INSTALLED_SKILL}/hooks/pre-push"
-    git -C "${repository}" commit --quiet --message "half a skill"
-    git -C "${repository}" push --quiet origin HEAD:develop 2> /dev/null
+    delete_hook_on_develop "${repository}"
     assert_equals "a skill without one of its files starts with one warning" "1 line, 1 warning, environment: " "$(describe_failed_start "${repository}")"
 }
 
@@ -160,9 +180,7 @@ test_failed_start_of_a_resumed_session() {
     local repository
     repository="$(create_branch)"
     start_session "${repository}" "${repository}.environment"
-    git -C "${repository}" rm --quiet "${INSTALLED_SKILL}/hooks/pre-push"
-    git -C "${repository}" commit --quiet --message "half a skill"
-    git -C "${repository}" push --quiet origin HEAD:develop 2> /dev/null
+    delete_hook_on_develop "${repository}"
     commit_unchecked "${repository}" a.ts
 
     assert_equals "a start that fails warns" "1" "$(start_session "${repository}" "${repository}.environment" 2>&1 | grep -c '^WARNING: ')"

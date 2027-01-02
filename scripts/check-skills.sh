@@ -66,7 +66,7 @@ check_skill() {
     local directory="$1"
     local name="${directory##*/}"
     local skill_file="${directory}/SKILL.md"
-    local description front_matter hook
+    local description front_matter
     if [ ! -f "${skill_file}" ]; then
         report "${name}" "SKILL.md is missing"
         return
@@ -85,11 +85,6 @@ check_skill() {
     if has_field "${front_matter}" allowed-tools; then
         report "${name}" "a skill in a public repo grants itself no tools"
     fi
-    for hook in "${directory}"/hooks/*; do
-        if [ -f "${hook}" ] && [ ! -x "${hook}" ]; then
-            report "${name}" "git cannot run hooks/${hook##*/}: it is not executable"
-        fi
-    done
 }
 
 main() {

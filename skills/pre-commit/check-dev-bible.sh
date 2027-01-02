@@ -20,7 +20,7 @@ readonly CONTEXT_LINES=3
 # Not 1, the code that bash and git give for faults of their own.
 readonly EXIT_REFUSED=3
 readonly EXIT_USAGE=2
-readonly HOW_TO_CHECK="Run the skill pre-commit on this branch, then push again. A branch without .claude/skills/pre-commit needs no merge: 'git show refs/remotes/origin/develop:.claude/skills/pre-commit/SKILL.md' prints the skill."
+readonly HOW_TO_CHECK="Run the skill pre-commit on this branch, then push again. A branch without .claude/skills/pre-commit needs no merge: 'git show refs/remotes/origin/develop:.claude/skills/pre-commit/SKILL.md' prints the skill. When git does not know that name, run this first: git fetch origin '+refs/heads/*:refs/remotes/origin/*'"
 readonly KEY_ADVICE="A key or an .env file stays in the commit that added it, also when a later commit takes it out. Section 3 of the skill pre-commit says how to get rid of that commit."
 readonly MARK_FILE_NAME="dev-bible-checked"
 # What origin has is public already. Another remote can be a folder on this computer.
