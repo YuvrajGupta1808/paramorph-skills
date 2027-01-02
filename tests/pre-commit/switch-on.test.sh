@@ -76,7 +76,7 @@ test_repo_with_husky_9() {
     repository="$(create_branch)"
     mkdir -p "${repository}/.husky/_"
     for name in commit-msg pre-commit; do
-        printf '#!/usr/bin/env sh\n. "$(dirname "$0")/h"\n' > "${repository}/.husky/_/${name}"
+        echo "#!/usr/bin/env sh" > "${repository}/.husky/_/${name}"
         chmod +x "${repository}/.husky/_/${name}"
     done
     echo "npm test" > "${repository}/.husky/pre-commit"
