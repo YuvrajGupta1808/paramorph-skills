@@ -92,6 +92,17 @@ test_other_commits() {
     assert_equals "a revert with a conflict is not checked" "passes" "$(print_outcome_after_conflict "${repository}" revert HEAD~1)"
 }
 
+test_branch_with_the_name_of_a_state() {
+    local name repository
+    repository="$(create_branch)"
+    stage_mistake "${repository}"
+    for name in CHERRY_PICK_HEAD MERGE_HEAD REVERT_HEAD; do
+        git -C "${repository}" update-ref "refs/heads/${name}" HEAD
+        assert_equals "a branch called ${name} does not switch the check off" "refused 1" "$(print_commit_outcome "${repository}" --message x)"
+        git -C "${repository}" update-ref -d "refs/heads/${name}"
+    done
+}
+
 # A git that knows the ref format reftable uses it here. An older one ignores the variable and keeps files.
 test_other_commits_in_reftable() {
     export GIT_DEFAULT_REF_FORMAT=reftable

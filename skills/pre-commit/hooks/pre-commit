@@ -10,10 +10,12 @@ fi
 
 # The lines of a merge, a cherry-pick and a revert are other commits' lines, which were checked there.
 is_taking_other_commits() {
-    local state
+    local resolved_name state
     for state in CHERRY_PICK_HEAD MERGE_HEAD REVERT_HEAD; do
         # Asks git and not for a file, because the ref format reftable keeps two of them without one.
-        if git rev-parse --verify --quiet "${state}" > /dev/null; then
+        # A branch or a tag of that name has a longer full name, and it must not switch the check off.
+        resolved_name="$(git rev-parse --verify --quiet --symbolic-full-name "${state}")"
+        if [ "${resolved_name}" = "${state}" ]; then
             return 0
         fi
     done

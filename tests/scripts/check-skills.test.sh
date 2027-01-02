@@ -5,7 +5,7 @@ set -euo pipefail
 # shellcheck source=../library.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../library.sh"
 
-# Prints a folder with one good skill, "sample", that has a hook.
+# Prints a folder with one good skill, "sample".
 create_skills_directory() {
     local directory
     directory="$(mktemp -d "${WORK_DIRECTORY}/skills.XXXXXX")"

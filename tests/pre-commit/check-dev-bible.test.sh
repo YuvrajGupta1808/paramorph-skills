@@ -162,6 +162,16 @@ test_env_file_that_a_later_commit_removes() {
         "$(run_check "${repository}" --branch develop | head -n 1 | cut -d : -f 1-3)"
 }
 
+test_env_file_in_folder() {
+    local repository
+    repository="$(create_branch)"
+    mkdir "${repository}/api"
+    commit_unchecked "${repository}" api/.env "KEY=1"
+
+    assert_equals "an .env file in a folder is refused in the check of each commit" "commit $(git -C "${repository}" rev-parse HEAD): api/.env: env-file" \
+        "$(run_check "${repository}" --branch develop | head -n 1 | cut -d : -f 1-3)"
+}
+
 test_key_in_message() {
     local repository
     repository="$(create_branch)"
