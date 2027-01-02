@@ -4,7 +4,8 @@
 #
 # Usage: check-dev-bible.sh --branch <base>    checks what the branch adds since it left base, and each of its commits for keys
 #        check-dev-bible.sh --mark-checked     marks the newest commit and all below it as checked
-#        check-dev-bible.sh --pushed           reads git's pre-push lines and refuses a key and a commit that no mark covers
+#        check-dev-bible.sh --pushed           reads git's pre-push lines and refuses a key, an .env file, a commit that no
+#                                              mark covers, every tag, and a push straight to develop or main
 #        check-dev-bible.sh --staged           checks what the next commit adds
 #
 # It exits with 0 when all is well and with 3 when it refuses. Any other code means that it broke.
