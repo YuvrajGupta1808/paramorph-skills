@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && script=\"$(git show refs/remotes/origin/develop:.claude/skills/pre-commit/switch-on.sh 2> /dev/null || git show refs/remotes/origin/main:.claude/skills/pre-commit/switch-on.sh 2> /dev/null)\" && bash -c \"$script\" 2> /dev/null || echo 'WARNING: the Dev Bible hooks are off in this session, or old in a resumed one, because the skill pre-commit could not be copied from origin/develop or origin/main.'",
+            "timeout": 30,
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  }
+}

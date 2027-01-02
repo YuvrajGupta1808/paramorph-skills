@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Checks the lines that a commit adds, then runs the repo's own pre-commit hook. A check that breaks
+# stops no commit, because a commit stays on this computer and the push is checked too.
+
+# shellcheck source=../run-hook.sh
+if ! source "$(dirname "$0")/../run-hook.sh"; then
+    echo "WARNING: the Dev Bible hooks are incomplete, so git goes on without the check and without the repo's own pre-commit hook." >&2
+    exit 0
+fi
+
+# The lines of a merge, a cherry-pick and a revert are other commits' lines, which were checked there.
+is_taking_other_commits() {
+    local resolved_name state
+    for state in CHERRY_PICK_HEAD MERGE_HEAD REVERT_HEAD; do
+        # Asks git and not for a file, because the ref format reftable keeps two of them without one.
+        # A branch or a tag of that name has a longer full name, and it must not switch the check off.
+        resolved_name="$(git rev-parse --verify --quiet --symbolic-full-name "${state}")"
+        if [ "${resolved_name}" = "${state}" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+if ! is_taking_other_commits; then
+    require_check --staged || echo "WARNING: the Dev Bible check broke (exit $?), so git goes on without it." >&2
+fi
+
+own_hook="$(print_own_hook)"
+if has_own_hook "${own_hook}"; then
+    exec "${own_hook}" "$@"
+fi

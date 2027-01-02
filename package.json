@@ -1,0 +1,12 @@
+{
+  "description": "Claude Code skills for every Paramorph repo.",
+  "license": "MIT",
+  "name": "paramorph-skills",
+  "private": true,
+  "scripts": {
+    "build": "bash scripts/check-skills.sh",
+    "lint": "bash scripts/lint.sh",
+    "test": "bash tests/run.sh"
+  },
+  "version": "0.0.0"
+}
