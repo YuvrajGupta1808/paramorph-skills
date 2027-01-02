@@ -71,6 +71,16 @@ create_branch() {
     echo "${repository}"
 }
 
+# Prints a clone that knows only the newest commit of main, which has the skill.
+create_shallow_clone() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.ts
+    git -C "${repository}" push --quiet origin develop:main 2> /dev/null
+    git clone --quiet --depth 1 --branch main "file://${repository}.remote" "${repository}.clone"
+    echo "${repository}.clone"
+}
+
 # Adds a line to a file and commits it without any hook.
 commit_unchecked() {
     local repository="$1"

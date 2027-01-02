@@ -11,6 +11,17 @@ list_copy() {
     (cd "$1/.git/${HOOKS_COPY_NAME}" && find . ! -type d | sed 's|^\./||' | sort | paste -s -d ' ' -)
 }
 
+test_clone_that_knows_only_main() {
+    local clone
+    clone="$(create_shallow_clone)"
+    commit_unchecked "${clone}" b.ts
+
+    assert_equals "a start in a clone that knows only main prints nothing" "" "$(start_session "${clone}" "${clone}.environment")"
+    assert_equals "such a clone gets every file of the copy" "${COPIED_FILES}" "$(list_copy "${clone}")"
+    assert_equals "a push from a session in such a clone is refused without a mark" "refused 1" \
+        "$(print_outcome run_in_session "${clone}.environment" git -C "${clone}" push --quiet origin HEAD:refs/heads/feature/y)"
+}
+
 # Changes a file of the skill in the work tree so that it would tell when it runs.
 replace_with_foreign_file() {
     local repository="$1"

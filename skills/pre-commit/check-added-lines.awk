@@ -48,9 +48,9 @@ function read_path(header,    text) {
 function classify_path(    file_name) {
     file_name = path
     sub(/.*\//, "", file_name)
-    is_code = tolower(file_name) ~ /\.(cjs|cs|cts|js|jsx|mjs|mts|razor|ts|tsx)$/
+    is_code = tolower(file_name) ~ /\.(cjs|cs|cshtml|cts|js|jsx|mjs|mts|razor|ts|tsx)$/
     is_fixture = path ~ /(^|\/)fixtures\//
-    is_script = tolower(file_name) ~ /\.(awk|bash|py|sh|tf|toml|yaml|yml)$/ || file_name !~ /\./
+    is_script = tolower(file_name) ~ /\.(awk|bash|py|sh|tf|tfvars|toml|yaml|yml|zsh)$/ || file_name !~ /\./
     is_sql = tolower(file_name) ~ /\.sql$/
     is_style = tolower(file_name) ~ /\.(css|scss)$/
     is_test = tolower(path) ~ /(^|\/)([^\/]*[._-])?(__tests__|tests?)\// || path ~ /Tests?\// || file_name ~ /\.(spec|test)\.[a-z]+$/ || file_name ~ /Tests?\.cs$/
@@ -69,7 +69,7 @@ function read_ignored_rules(text,    ignored) {
 
 function check_secrets(text) {
     # No way out here: a key that git has stored counts as leaked.
-    if (text ~ secret_pattern) {
+    if (text ~ secret_pattern || text_with_gaps ~ secret_pattern) {
         report_at(line, "secret", "a key or a token, not shown here; take it out of the commit that adds it (Dev Bible, Security)")
     }
 }
@@ -293,6 +293,14 @@ BEGIN {
         path = "commit message"
         line = 1
     }
+}
+
+# A byte 1 stands for a zero byte. Without them a text in UTF-16 can be read. With a space for each, two
+# texts in a binary file stay apart, and the pattern for AWS needs that.
+{
+    text_with_gaps = $0
+    gsub(/\001/, " ", text_with_gaps)
+    gsub(/\001/, "")
 }
 
 checks == "message" { check_secrets($0); line++; next }

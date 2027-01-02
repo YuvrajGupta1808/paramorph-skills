@@ -300,28 +300,40 @@ test_deleted_branch() {
     assert_equals "a deleted branch gives no warning" "0" "$(grep -c '^WARNING: ' "${WORK_DIRECTORY}/output")"
 }
 
-test_tag() {
-    local repository
-    repository="$(create_branch)"
-    commit_unchecked "${repository}" a.ts
-    git -C "${repository}" tag v0.0.1 refs/remotes/origin/develop
-    git -C "${repository}" tag v0.0.2
-    git -C "${repository}" tag v0.0.3 HEAD:a.ts
-
-    assert_equals "a tag on a public commit passes" "passes" "$(print_push_outcome "${repository}" v0.0.1)"
-    assert_equals "a tag on an unchecked commit is refused" "refused 1" "$(print_push_outcome "${repository}" v0.0.2)"
-    assert_equals "a tag on a file is refused" "refused 1" "$(print_push_outcome "${repository}" v0.0.3)"
+# Pushes to this ref with the hooks and prints the outcome, and whether the refusal names the owner.
+print_push_to_ref_of_owner() {
+    local outcome
+    outcome="$(print_push_outcome "$1" "$2")"
+    echo "${outcome}, $(grep -c "^Not pushed: ${2#*:} belongs to the owner" "${WORK_DIRECTORY}/output")"
 }
 
-test_annotated_tag() {
+test_refs_of_the_owner() {
+    local ref repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.ts
+    mark_checked "${repository}"
+    git -C "${repository}" tag --annotate --message "first" v0.0.1
+
+    assert_equals "a tag on a public commit is refused" "refused 1, 1" "$(print_push_to_ref_of_owner "${repository}" refs/remotes/origin/develop:refs/tags/v0.0.2)"
+    assert_equals "an annotated tag on a checked commit is refused" "refused 1, 1" "$(print_push_to_ref_of_owner "${repository}" v0.0.1:refs/tags/v0.0.1)"
+    for ref in refs/heads/develop refs/heads/main; do
+        assert_equals "a checked commit straight to ${ref} is refused" "refused 1, 1" "$(print_push_to_ref_of_owner "${repository}" "HEAD:${ref}")"
+    done
+    assert_equals "a branch whose name only starts like develop passes" "passes" "$(print_push_outcome "${repository}" HEAD:refs/heads/develop-tools)"
+
+    git -C "${repository}" push --quiet origin v0.0.1 HEAD:refs/heads/main 2> /dev/null
+    for ref in refs/heads/main refs/tags/v0.0.1; do
+        assert_equals "a push that deletes ${ref} is refused" "refused 1, 1" "$(print_push_to_ref_of_owner "${repository}" ":${ref}")"
+    done
+}
+
+test_file_as_branch() {
     local repository
     repository="$(create_branch)"
     commit_unchecked "${repository}" a.ts
-    git -C "${repository}" tag --annotate --message "first" v0.0.1
 
-    assert_equals "an annotated tag on an unchecked commit is refused" "refused 1" "$(print_push_outcome "${repository}" v0.0.1)"
-    mark_checked "${repository}"
-    assert_equals "an annotated tag on a checked commit passes" "passes" "$(print_push_outcome "${repository}" v0.0.1)"
+    assert_equals "a push of a single file is refused" "refused 1" "$(print_push_outcome "${repository}" HEAD:a.ts:refs/heads/feature/x)"
+    assert_equals "our hook refused that push" "1" "$(grep -c "^Not pushed: the Dev Bible check broke" "${WORK_DIRECTORY}/output")"
 }
 
 test_worktree() {
@@ -378,16 +390,6 @@ test_missing_parts_in_repo_without_skill() {
     done
     # The output of the last push, without run-hook.sh.
     assert_equals "the warning says that the repo's own hook is left out" "1" "$(grep -c "^WARNING: .* without the repo's own pre-push hook" "${WORK_DIRECTORY}/output")"
-}
-
-# Prints a clone that knows only the newest commit of main, which has the skill.
-create_shallow_clone() {
-    local repository
-    repository="$(create_branch)"
-    commit_unchecked "${repository}" a.ts
-    git -C "${repository}" push --quiet origin develop:main 2> /dev/null
-    git clone --quiet --depth 1 --branch main "file://${repository}.remote" "${repository}.clone"
-    echo "${repository}.clone"
 }
 
 test_clone_that_knows_only_main() {

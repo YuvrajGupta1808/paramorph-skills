@@ -77,14 +77,14 @@ choose_exit_code() {
     fi
 }
 
-# Runs the awk program on its input, with the checks that it knows. Zero bytes are left out, because
-# the awk of macOS stops reading a line at one, and a text in UTF-16 has one in each letter.
+# Runs the awk program on its input, with the checks that it knows. Each zero byte becomes a byte 1,
+# because the awk of macOS stops reading a line at a zero byte. The program knows what a byte 1 stands for.
 check_lines() {
     local active_plans=""
     if [ "$1" = "all" ] || [ "$1" = "code" ]; then
         active_plans="$(list_active_plans)" || return
     fi
-    LC_ALL=C tr -d '\000' \
+    LC_ALL=C tr '\000' '\001' \
         | ACTIVE_PLANS="${active_plans}" LC_ALL=C awk -v checks="$1" -v exit_refused="${EXIT_REFUSED}" -f "${ADDED_LINES_PROGRAM}"
 }
 
@@ -218,7 +218,7 @@ find_merge_with_own_changes() {
     done
 }
 
-# Refuses a pushed branch or tag with a key, or with a commit that no mark covers. A mark covers its
+# Refuses a pushed branch with a key, or with a commit that no mark covers. A mark covers its
 # commit and all below it, also when the push ends below that commit. A merge of two commits that git
 # made by itself needs no mark.
 check_pushed_ref() {
@@ -229,7 +229,7 @@ check_pushed_ref() {
     # A mark can outlive its commit, for example after an amend, when git has cleaned up.
     local revisions=(--ignore-missing "${commit}" --not "${PUBLIC_COMMITS}")
     # The caller handles the exit code, which turns off "set -e" in here.
-    # A tag can also name a single file, in which nobody looked for a key.
+    # A push can also name a single file, in which nobody looked for a key.
     git rev-parse --verify "${commit}^{commit}" > /dev/null || return
     check_each_commit "${revisions[@]}" || return
     marked_commits="$(list_marked_commits)" || return
@@ -248,6 +248,14 @@ check_pushed_ref() {
     fi
 }
 
+# Says whether only the owner and the release workflow change this ref on GitHub.
+is_ref_of_owner() {
+    case "$1" in
+        refs/heads/develop | refs/heads/main | refs/tags/*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 # Reads git's lines "<local ref> <local commit> <remote ref> <remote commit>", one for each pushed ref.
 check_pushed() {
     local commit line remote_ref
@@ -261,6 +269,12 @@ check_pushed() {
         fi
         commit="${BASH_REMATCH[1]}"
         remote_ref="${BASH_REMATCH[2]}"
+        # First, because this counts for a push that deletes the ref too.
+        if is_ref_of_owner "${remote_ref}"; then
+            echo "Not pushed: ${remote_ref} belongs to the owner. An agent pushes no tag and nothing straight to develop or main; open a pull request instead (Dev Bible, Branches and pull requests)."
+            exit_code="${EXIT_REFUSED}"
+            continue
+        fi
         # A ref that the push deletes has a commit of zeros.
         if [[ "${commit}" =~ ^0+$ ]]; then
             continue

@@ -6,17 +6,33 @@
 # copy, so a branch cannot bring hooks of its own, whatever its files in .claude/skills/ say. What its
 # .claude/settings.json can still do is in the README of paramorph-skills.
 #
+# A clone with a single branch knows only origin/main. Where origin/develop does not have the skill,
+# this script and the files that it copies come from there.
+#
 # It exits with 0 when the hooks are on. With any other code it changed nothing in the session.
 set -euo pipefail
 
 readonly COPIED_FILES=(check-added-lines.awk check-dev-bible.sh hooks/pre-commit hooks/pre-push run-hook.sh)
 readonly COPY_NAME="dev-bible-hooks"
 readonly SKILL_PATH=".claude/skills/pre-commit"
-# The full name, because a local branch or a tag can also be called "origin/develop".
-readonly SOURCE_REVISION="refs/remotes/origin/develop"
+# In the order in which they are tried. The full names, because a local branch or a tag can also be
+# called "origin/develop".
+readonly SOURCE_REVISIONS=(refs/remotes/origin/develop refs/remotes/origin/main)
 
 new_copy=""
 trap 'rm -rf "${new_copy}"' EXIT
+
+# Prints the commit from which the skill is taken, and fails when there is none.
+find_source_commit() {
+    local revision
+    for revision in "${SOURCE_REVISIONS[@]}"; do
+        if git rev-parse --verify --quiet "${revision}:${SKILL_PATH}" > /dev/null; then
+            git rev-parse "${revision}"
+            return
+        fi
+    done
+    return 1
+}
 
 copy_files() {
     local source_commit="$1"
@@ -97,7 +113,7 @@ main() {
     local copy git_directory source_commit
     # A relative core.hooksPath counts from here.
     cd "$(git rev-parse --show-toplevel)"
-    source_commit="$(git rev-parse --verify --quiet "${SOURCE_REVISION}")"
+    source_commit="$(find_source_commit)"
     git_directory="$(git rev-parse --path-format=absolute --git-common-dir)"
     copy="${git_directory}/${COPY_NAME}"
     new_copy="$(mktemp -d "${copy}.XXXXXX")"

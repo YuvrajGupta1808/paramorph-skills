@@ -59,8 +59,8 @@ test_check_that_breaks() {
 }
 
 test_file_endings() {
-    local code_endings=(cjs cs cts js jsx mjs mts razor ts tsx)
-    local script_endings=(awk bash py sh tf toml yaml yml)
+    local code_endings=(cjs cs cshtml cts js jsx mjs mts razor ts tsx)
+    local script_endings=(awk bash py sh tf tfvars toml yaml yml zsh)
     assert_equals "every kind of code is read" "${code_endings[*]}" "$(print_endings_with_finding '{ debugger; }' "${code_endings[@]}" md)"
     assert_equals "every kind of script is read" "${script_endings[*]}" "$(print_endings_with_finding '# TODO later' "${script_endings[@]}" md)"
     assert_equals "every kind of style is read" "css scss" "$(print_endings_with_finding '/* TODO later */' css md scss)"
@@ -238,6 +238,7 @@ test_secrets() {
 
 test_secret_in_file_that_is_no_text() {
     assert_equals "a key after a zero byte is found" "1 secret" "$(print_rules a.bin "a\\0000 ${FAKE_TOKEN}\n")"
+    assert_equals "a key ID of AWS between two zero bytes is found" "1 secret" "$(print_rules a.bin "region\\0000AKIA${FAKE_CAPITALS}\\0000eu\n")"
     iconv -f UTF-8 -t UTF-16LE <<< "${FAKE_TOKEN}" > "${REPOSITORY}/a.txt"
     assert_equals "a key in UTF-16 is found" "a.txt:1: secret" "$(print_findings | cut -d : -f 1-3)"
 }
