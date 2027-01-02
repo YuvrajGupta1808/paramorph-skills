@@ -102,10 +102,14 @@ git commit
 Then run the script as `origin/develop` has it, in one command. The branch's own copy is not used, because a branch can change it. This works for a `hotfix/` branch too, which may not have the skill yet.
 
 ```bash
-copy="$(mktemp -d)"
-git archive refs/remotes/origin/develop .claude/skills/pre-commit | tar -x -C "${copy}"
-script="${copy}/.claude/skills/pre-commit/check-dev-bible.sh"
-bash "${script}" --branch refs/remotes/origin/develop && bash "${script}" --mark-checked
+(
+    # With a pattern, because the mktemp of macOS ignores TMPDIR without one.
+    copy="$(mktemp -d "${TMPDIR:-/tmp}/dev-bible-check.XXXXXX")"
+    trap 'rm -rf "${copy}"' EXIT
+    git archive refs/remotes/origin/develop .claude/skills/pre-commit | tar -x -C "${copy}"
+    script="${copy}/.claude/skills/pre-commit/check-dev-bible.sh"
+    bash "${script}" --branch refs/remotes/origin/develop && bash "${script}" --mark-checked
+)
 ```
 
 - The mark is for the newest commit and covers all commits below it, so commit first. It counts only in the worktree or submodule in which it was set, so push from there. A later commit needs a new check, and so does an amend or a rebase, also when only a message changes. So does a merge of a branch that was never pushed, a merge in which you settled a conflict or changed a line, and a merge of three or more commits at once. A merge of `origin/develop` that git makes by itself needs none.

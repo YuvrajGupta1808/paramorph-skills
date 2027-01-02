@@ -138,6 +138,15 @@ test_commands_of_the_skill() {
     assert_equals "the commands of SKILL.md work on a branch without the skill" "passes" "$(print_outcome run_commands_to_mark "${repository}")"
 }
 
+test_commands_of_the_skill_leave_no_folder() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.ts
+    run_commands_to_mark "${repository}" > /dev/null
+
+    assert_equals "the commands of SKILL.md delete their copy of the skill" "0" "$(find "${WORK_DIRECTORY}" -maxdepth 1 -name 'dev-bible-check.*' | grep -c '')"
+}
+
 # Runs the last command of the block in SKILL.md that shows the change.
 run_search() {
     (cd "$1" && bash -c "$(print_commands_with 'log --patch' | tail -n 1)")
