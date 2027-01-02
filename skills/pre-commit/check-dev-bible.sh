@@ -10,6 +10,9 @@
 # It exits with 0 when all is well and with 3 when it refuses. Any other code means that it broke.
 set -euo pipefail
 
+# git push sends the original objects, so what "git replace" puts in their place must not be read.
+export GIT_NO_REPLACE_OBJECTS=1
+
 # First, because the next line needs it.
 SKILL_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SKILL_DIRECTORY
@@ -108,10 +111,10 @@ check_diff() {
 repeat_merge() {
     local merge_commit="$1"
     local exit_code=0
-    local merged
-    merged="$(git merge-tree --allow-unrelated-histories --name-only --no-messages --write-tree "${merge_commit}^1" "${merge_commit}^2")" || exit_code=$?
+    local merge_output
+    merge_output="$(git merge-tree --allow-unrelated-histories --name-only --no-messages --write-tree "${merge_commit}^1" "${merge_commit}^2")" || exit_code=$?
     # Below the tree, git lists the files with a conflict.
-    echo "${merged%%$'\n'*}"
+    echo "${merge_output%%$'\n'*}"
     return "${exit_code}"
 }
 

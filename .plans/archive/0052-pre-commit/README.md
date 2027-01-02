@@ -42,6 +42,7 @@ The mistakes that the reviewer finds most often are found before a pull request,
 
 - The script refuses with exit code 3. bash and git use 1 for faults of their own, so with 1 a broken check would look like a refusal.
 - The script reads three lines of context around each change. That finds a `catch` block that lost its body, and a way out on an unchanged line above.
+- The script reads no replacement that `git replace` made. A push sends the original objects, so a key in one would go out unseen.
 - The script reads a file also when `.gitattributes` hides its diff, because a key can stand in any file.
 - A `catch` block with a comment in it is no finding of the script. Whether the reason is good is for the skill's point 8.
 - A mark covers its commit and all commits below it, because the skill reads the whole branch. That holds also for a push that ends below the marked commit. At first such a push was refused.

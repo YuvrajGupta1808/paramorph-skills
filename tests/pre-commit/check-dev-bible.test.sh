@@ -60,6 +60,32 @@ test_key_that_a_later_commit_removes() {
     assert_equals "the mark is not written" "no" "$([ -e "${repository}/.git/dev-bible-checked" ] && echo "yes" || echo "no")"
 }
 
+# Puts a clean commit in the place of the newest one, with "git replace", which a push does not follow.
+replace_newest_commit_with_clean_one() {
+    local clean_commit
+    clean_commit="$(git -C "$1" commit-tree -p HEAD~1 -m "clean" "HEAD~1^{tree}")"
+    git -C "$1" replace HEAD "${clean_commit}"
+}
+
+test_key_behind_a_replacement() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.txt "${FAKE_TOKEN}"
+    replace_newest_commit_with_clean_one "${repository}"
+
+    assert_equals "a key in a replaced commit is found" "refused ${EXIT_REFUSED}" "$(print_outcome run_check "${repository}" --branch develop)"
+    assert_equals "a replaced commit with a key gets no mark" "refused ${EXIT_REFUSED}" "$(print_outcome run_check "${repository}" --mark-checked)"
+}
+
+test_search_behind_a_replacement() {
+    local repository
+    repository="$(create_branch)"
+    commit_unchecked "${repository}" a.txt "secret=not-real"
+    replace_newest_commit_with_clean_one "${repository}"
+
+    assert_equals "the search of SKILL.md reads the commit that a push sends" "secret=not-real" "$(run_search "${repository}" | grep -oE 'secret=not-real')"
+}
+
 test_key_that_stays() {
     local repository
     repository="$(create_branch)"
@@ -114,7 +140,7 @@ test_commands_of_the_skill() {
 
 # Runs the last command of the block in SKILL.md that shows the change.
 run_search() {
-    (cd "$1" && bash -c "$(print_commands_with 'git log --patch' | tail -n 1)")
+    (cd "$1" && bash -c "$(print_commands_with 'log --patch' | tail -n 1)")
 }
 
 test_search_for_other_secrets() {

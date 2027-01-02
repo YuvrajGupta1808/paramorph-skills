@@ -8,16 +8,16 @@
 #
 # It avoids "{36}" in patterns, because older versions of mawk, the awk of Ubuntu, do not know it.
 
-function repeat(pattern, count,    repeated) {
+function repeat(pattern, count,    repeated_pattern) {
     while (count-- > 0) {
-        repeated = repeated pattern
+        repeated_pattern = repeated_pattern pattern
     }
-    return repeated
+    return repeated_pattern
 }
 
 # A comment "check-ignore(<rule>): <reason>" on the line, or alone on the line above, lets a wrong alarm through.
 function is_ignored(rule) {
-    return index(ignored_here, "(" rule ")") > 0 || index(ignored_by_line_above, "(" rule ")") > 0
+    return index(ignored_rules_here, "(" rule ")") > 0 || index(ignored_rules_above, "(" rule ")") > 0
 }
 
 # A key can also stand in a file's name or in the name of a plan, so the whole finding is searched for one.
@@ -57,14 +57,14 @@ function classify_path(    file_name) {
 }
 
 # Gives the rules that a comment on this line lets through, as "(rule)", or an empty text without a reason.
-function read_ignored_rules(text,    ignored) {
+function read_ignored_rules(text,    ignored_rules) {
     if (!match(text, /(\/\/|[\/@]\*|#|--)[ \t]*check-ignore\([a-z-]+\):[ \t]*[A-Za-z0-9]/)) {
         return ""
     }
-    ignored = substr(text, RSTART, RLENGTH)
-    sub(/^[^(]*/, "", ignored)
-    sub(/\).*/, ")", ignored)
-    return ignored
+    ignored_rules = substr(text, RSTART, RLENGTH)
+    sub(/^[^(]*/, "", ignored_rules)
+    sub(/\).*/, ")", ignored_rules)
+    return ignored_rules
 }
 
 function check_secrets(text) {
@@ -139,7 +139,7 @@ function check_skipped_test(text) {
 
 function report_empty_catch() {
     # The line of the catch may be context, so what its own line lets through was kept from there.
-    if (is_catch_changed && index(ignored_for_catch, "(empty-catch)") == 0) {
+    if (is_catch_changed && index(ignored_rules_for_catch, "(empty-catch)") == 0) {
         report_at(catch_line, "empty-catch", "the error is dropped; handle it or return it (Dev Bible, Structure and conditional flow)")
     }
     is_in_catch = 0
@@ -149,7 +149,7 @@ function start_catch(is_added) {
     is_in_catch = 1
     is_catch_changed = is_added
     catch_line = line
-    ignored_for_catch = ignored_here ignored_by_line_above
+    ignored_rules_for_catch = ignored_rules_here ignored_rules_above
 }
 
 # Follows a catch block over the lines of a hunk. An unchanged line counts too, because taking out
@@ -247,7 +247,7 @@ function is_comment_line(text) {
 function read_line(text, is_added) {
     sub(/\r$/, "", text)
     is_comment = is_comment_line(text)
-    ignored_here = read_ignored_rules(text)
+    ignored_rules_here = read_ignored_rules(text)
     if (is_added) {
         check_added_line(text)
     }
@@ -257,7 +257,7 @@ function read_line(text, is_added) {
     } else if (is_code && !is_fixture && checks != "keys") {
         follow_catch(text, is_added)
     }
-    ignored_by_line_above = is_comment ? ignored_here : ""
+    ignored_rules_above = is_comment ? ignored_rules_here : ""
     line++
 }
 
@@ -328,7 +328,7 @@ checks == "message" { check_secrets($0); line++; next }
     line = substr(new_lines[1], 2) + 0
     is_in_hunk = 1
     is_in_catch = 0
-    ignored_by_line_above = ""
+    ignored_rules_above = ""
     next
 }
 

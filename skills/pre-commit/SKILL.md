@@ -22,9 +22,9 @@ Run this from the root of the repo. For a `hotfix/` branch, write `refs/remotes/
 ```bash
 git fetch --prune origin '+refs/heads/*:refs/remotes/origin/*'
 git status --short
-git log --format='%h %B' refs/remotes/origin/develop..HEAD
+git --no-replace-objects log --format='%h %an <%ae> %B' refs/remotes/origin/develop..HEAD
 git diff "$(git merge-base refs/remotes/origin/develop HEAD)"
-git log --patch --text --remerge-diff --format='commit %h %B' refs/remotes/origin/develop..HEAD | LC_ALL=C tr -d '\000' | LC_ALL=C grep -aiE '^commit |^diff --|authorization|bearer|connection|credential|key|pass|pwd|secret|token|://[^/ ]*@'
+git --no-replace-objects log --patch --text --remerge-diff --format='commit %h %B' refs/remotes/origin/develop..HEAD | LC_ALL=C tr -d '\000' | LC_ALL=C grep -aiE '^commit |^diff --|authorization|bearer|connection|credential|key|pass|pwd|secret|token|://[^/ ]*@'
 ```
 
 The last command shows lines of every single commit that may hold a secret, below the ID of the commit and the name of the file, also from files that git calls binary, such as a text in UTF-16. Of a merge it shows what the merge itself changed, but nothing when it joins three or more commits: read such a merge with `git show -m --text <ID>`. The diff holds commits and open changes, but no new file that git does not know yet: `git add` those first. Read all of it. Open a whole file only when a point below needs it.
@@ -50,7 +50,7 @@ Take one point at a time through the whole diff, and write down each finding wit
    - Look at the whole list around each added line: imports, constants, enum members, keys, options, table rows. When the order has a meaning, a one-line comment says which.
 5. **The change does one thing and links its issue or plan** (Branches and pull requests, Planning).
    - Say in one sentence without "and" what the branch does. Take out what does not fit, and name it in your answer, so that it can get a pull request of its own. Move a commit that does not fit to a branch of its own. Set an open change that does not fit aside with `git stash push --message <name> -- <path>` and put it back after the push. Never discard it, and never commit it here.
-   - A `feature/` branch adds or updates a plan in `.plans/`. The plan's steps and decisions match what was built. The last pull request of a plan moves it to `.plans/archive/`. Before that, search the whole repo for a `TODO` that names the plan, with its number and without: `git grep -n 'TODO(<name>)'`. Settle each one, because the script reads only added lines.
+   - A `feature/` branch adds or updates a plan in `.plans/`. The plan's steps and decisions match what was built. The last pull request of a plan moves it to `.plans/archive/`. Before that, search the whole repo for a `TODO` that names the plan, with its number and without: `git grep -n 'TODO(<name>)'`. Settle each one, because the script reads only added lines. For a plan in paramorph-studio, also search the other repos for `TODO(paramorph-studio/<name>)`.
 6. **A value with a meaning has a named constant** (Variables and names).
    - Look at each new number and text in the code outside tests. Only `0`, `1`, `-1`, `""`, `true`, `false` and `null` may stand bare. What differs between environments comes from a `PARAMORPH_` variable.
 7. **Nothing stands in two places** (Functions).
